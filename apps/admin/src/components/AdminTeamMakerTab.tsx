@@ -22,14 +22,27 @@ import {
   Save,
   CheckCircle2,
   AlertCircle,
+  Settings,
+  Shirt,
 } from 'lucide-react';
-import { CricketTeam, CricketPlayer } from '@/types/cricket';
+import { computeTeamJerseyReport, JERSEY_SIZES } from '@/lib/teamJerseyUtils';
+import {
+  CricketTeam,
+  CricketPlayer,
+  CricketLeague,
+  TeamRulesMap,
+  TeamCompositionRule,
+  CustomCompositionRule,
+  CustomRuleCriterion,
+} from '@/types/cricket';
 import {
   fetchCricketTeamsFromDb,
   saveCricketTeamToDb,
   deleteCricketTeamFromDb,
+  DEFAULT_TEAM_RULES,
+  fetchTeamRulesFromDb,
+  saveTeamRulesToDb,
 } from '@/lib/cricketApi';
-import { DEFAULT_TEAMS } from '@/lib/cricketMockData';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { normalizeCentreName } from '@/lib/centreUtils';
 import { getHistoricalCricketStats } from '@/lib/cricketStatsUtils';
@@ -58,12 +71,31 @@ const AVAILABLE_SPORTS = [
   { id: 'carrom', name: 'Carrom', icon: '🎯' },
 ];
 
+const CRICKET_LEAGUES: { id: CricketLeague; name: string; subtitle: string }[] = [
+  { id: 'main', name: 'Main Cricket', subtitle: "Main + Women's & Kaccha-Pakka eligible" },
+  { id: 'womens', name: "Women's Cricket", subtitle: "Women's League (Cricket)" },
+  { id: 'kaccha-pakka', name: 'Kaccha-Pakka', subtitle: 'Kaccha-Pakka League' },
+];
+
+type PoolPlayer = CricketPlayer & {
+  sourceLeagueTag?: 'womens' | 'kaccha-pakka';
+};
+
 export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }: AdminTeamMakerTabProps) {
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
+  const [selectedLeague, setSelectedLeague] = useState<CricketLeague>('main');
   const [teams, setTeams] = useState<CricketTeam[]>([]);
   const [isLoadingTeams, setIsLoadingTeams] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
+
+  // Team Composition Rules (admin-configurable)
+  const [teamRules, setTeamRules] = useState<TeamRulesMap>(DEFAULT_TEAM_RULES);
+  const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
+  const [draftRules, setDraftRules] = useState<TeamRulesMap>(DEFAULT_TEAM_RULES);
+  const [isSavingRules, setIsSavingRules] = useState(false);
+  useEscapeKey(isRulesModalOpen, () => setIsRulesModalOpen(false));
 
   // Search & Filter in Player Pool
   const [searchTerm, setSearchTerm] = useState('');
@@ -75,7 +107,6 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
   useEscapeKey(isCreateModalOpen, () => setIsCreateModalOpen(false));
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamShortName, setNewTeamShortName] = useState('');
-  const [newTeamColor, setNewTeamColor] = useState('#D97706');
   const [newTeamLogoUrl, setNewTeamLogoUrl] = useState('');
 
   // Target team selector for quick-assign popup
@@ -86,15 +117,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     setIsLoadingTeams(true);
     try {
       const dbTeams = await fetchCricketTeamsFromDb();
-      if (dbTeams && dbTeams.length > 0) {
-        setTeams(dbTeams);
-      } else {
-        // Fallback to default teams if database is clean
-        setTeams(DEFAULT_TEAMS);
-      }
+      setTeams(Array.isArray(dbTeams) ? dbTeams : []);
     } catch (err) {
-      console.warn('Failed to fetch teams, using local fallback:', err);
-      setTeams(DEFAULT_TEAMS);
+      console.warn('Failed to fetch teams:', err);
+      setTeams([]);
     } finally {
       setIsLoadingTeams(false);
     }
@@ -102,13 +128,189 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
 
   useEffect(() => {
     loadTeams();
+    fetchTeamRulesFromDb().then((rules) => {
+      setTeamRules(rules);
+      setDraftRules(rules);
+    });
   }, []);
 
-  // 2. Parse Registered Players for the Selected Sport
-  const registeredPlayers = useMemo(() => {
-    const normalize = (str: string) => (str || '').toLowerCase().replace(/[-_\s]/g, '');
-    const curSport = normalize(selectedSport);
+  const activeRuleKey = selectedSport === 'cricket' ? `cricket:${selectedLeague}` : selectedSport;
+  const activeRule: TeamCompositionRule = teamRules[activeRuleKey] || DEFAULT_TEAM_RULES[activeRuleKey] || {
+    isConfigured: false,
+    targetTeams: null,
+    maxPlayers: null,
+    enforcement: 'warn',
+    customRules: [],
+  };
+  const hasRulesSet = Boolean(
+    activeRule.isConfigured &&
+      (activeRule.targetTeams !== null ||
+        activeRule.maxPlayers !== null ||
+        (activeRule.customRules && activeRule.customRules.length > 0))
+  );
 
+  // Lookup gender, tags, and live registration status for any player
+  const { playerGenderMap, playerTagsMap, availablePlayerTags, regStatusMap } = useMemo(() => {
+    const gMap = new Map<string, string>();
+    const tMap = new Map<string, string[]>();
+    const sMap = new Map<string, { paymentStatus: string; isArchived: boolean }>();
+    const tagSet = new Set<string>();
+    (registrations || []).forEach((r) => {
+      const g = r.general_details?.gender;
+      if (r.id && g) gMap.set(r.id, String(g));
+      const rawTags = Array.isArray(r.tags) ? r.tags : Array.isArray(r.general_details?.tags) ? r.general_details.tags : [];
+      const cleanTags = rawTags.map((t: any) => String(t || '').trim()).filter(Boolean);
+      if (r.id && cleanTags.length > 0) tMap.set(r.id, cleanTags);
+      cleanTags.forEach((t: string) => tagSet.add(t));
+      if (r.id) {
+        sMap.set(r.id, {
+          paymentStatus: String(r.payment_status || 'pending').toLowerCase(),
+          isArchived: Boolean(r.is_archived || r.general_details?.isArchived),
+        });
+      }
+    });
+    return {
+      playerGenderMap: gMap,
+      playerTagsMap: tMap,
+      availablePlayerTags: Array.from(tagSet).sort((a, b) => a.localeCompare(b)),
+      regStatusMap: sMap,
+    };
+  }, [registrations]);
+
+  const isFemalePlayer = (p: Pick<PoolPlayer, 'id' | 'registrationId' | 'gender' | 'sourceLeagueTag'>) => {
+    const g = (p.gender || playerGenderMap.get(p.id) || (p.registrationId ? playerGenderMap.get(p.registrationId) : '') || '').toLowerCase();
+    return g === 'female' || p.sourceLeagueTag === 'womens';
+  };
+
+  const getPlayerTags = (p: Pick<PoolPlayer, 'id' | 'registrationId' | 'tags'>): string[] => {
+    if (Array.isArray(p.tags) && p.tags.length > 0) return p.tags;
+    return playerTagsMap.get(p.id) || (p.registrationId ? playerTagsMap.get(p.registrationId) : undefined) || [];
+  };
+
+  const matchesCustomRule = (p: PoolPlayer, rule: CustomCompositionRule): boolean => {
+    const val = (rule.value || '').trim().toLowerCase();
+    if (!val) return false;
+    if (rule.criterion === 'experience') {
+      const hasStats = Boolean(getHistoricalCricketStats(p.registrationId, p.name));
+      return val === 'new' ? !hasStats : hasStats;
+    }
+    if (rule.criterion === 'tag') {
+      return getPlayerTags(p).some((t) => t.toLowerCase() === val);
+    }
+    if (rule.criterion === 'gender') {
+      const fem = isFemalePlayer(p);
+      return val === 'female' ? fem : !fem;
+    }
+    if (rule.criterion === 'role') {
+      return (p.role || '').toLowerCase().includes(val);
+    }
+    if (rule.criterion === 'league_origin') {
+      return (p.sourceLeagueTag || '') === val;
+    }
+    return false;
+  };
+
+  const getCustomRuleShortLabel = (rule: CustomCompositionRule): string => {
+    if (rule.label && rule.label.trim()) return rule.label.trim();
+    if (rule.criterion === 'experience') return rule.value === 'new' ? 'New' : 'Returning';
+    if (rule.criterion === 'tag') return rule.value || 'Tag';
+    if (rule.criterion === 'gender') return rule.value === 'female' ? 'Female' : 'Male';
+    if (rule.criterion === 'role') return rule.value || 'Role';
+    if (rule.criterion === 'league_origin') return rule.value === 'womens' ? "Women's" : 'KP';
+    return 'Rule';
+  };
+
+  const getTeamComplianceIssues = (team: CricketTeam, rule: TeamCompositionRule): string[] => {
+    const issues: string[] = [];
+    if (rule.maxPlayers !== null && team.players.length > rule.maxPlayers) {
+      issues.push(`${team.players.length}/${rule.maxPlayers} players (over max)`);
+    }
+    for (const cRule of rule.customRules || []) {
+      const cnt = team.players.filter((p) => matchesCustomRule(p as PoolPlayer, cRule)).length;
+      const lbl = getCustomRuleShortLabel(cRule);
+      if (cRule.max !== null && cnt > cRule.max) {
+        issues.push(`${lbl}: ${cnt}/${cRule.max} (over max)`);
+      } else if (cRule.min > 0 && cnt < cRule.min && team.players.length > 0) {
+        issues.push(`${lbl}: ${cnt}/${cRule.min} needed`);
+      }
+    }
+    const invalidPlayers = team.players.filter((p) => {
+      const st = regStatusMap.get(p.registrationId || p.id);
+      return st && (st.isArchived || st.paymentStatus !== 'approved');
+    });
+    if (invalidPlayers.length > 0) {
+      issues.push(`${invalidPlayers.length} unapproved/archived player(s)`);
+    }
+    return issues;
+  };
+
+  // Teams filtered to the active Sport (+ League for Cricket)
+  const activeTeams = useMemo(() => {
+    return teams.filter((t) => {
+      const tSport = t.sportId || 'cricket';
+      if (tSport !== selectedSport) return false;
+      if (selectedSport === 'cricket') {
+        return (t.league || 'main') === selectedLeague;
+      }
+      return true;
+    });
+  }, [teams, selectedSport, selectedLeague]);
+
+  // Helper to check if a registration is eligible for a given sport & cricket league
+  const getPlayerEligibility = (r: any, sportId: string, league: CricketLeague) => {
+    const gen = r.general_details || {};
+    const regType = String(r.registrationType || gen.registrationType || '').toLowerCase();
+    const rawSports: string[] =
+      Array.isArray(gen.selectedSports) && gen.selectedSports.length > 0
+        ? gen.selectedSports
+        : r.sport_id
+        ? [r.sport_id]
+        : [];
+    const normSports = rawSports.map((s) => String(s || '').toLowerCase().trim()).filter(Boolean);
+
+    if (regType === 'spectator' || normSports.includes('spectator')) {
+      return { eligible: false as const };
+    }
+
+    const womensCat = String(r.sport_answers?.['womens-sports']?.category || '').toLowerCase();
+    const isWomensCricket = normSports.includes('womens-sports') && womensCat.includes('cricket');
+    const isKacchaPakka = normSports.includes('kaccha-pakka') || normSports.includes('kacchapakka');
+    const isMainCricket = normSports.includes('cricket');
+
+    if (sportId === 'cricket') {
+      if (league === 'womens') {
+        return { eligible: isWomensCricket, sourceLeagueTag: undefined };
+      }
+      if (league === 'kaccha-pakka') {
+        return { eligible: isKacchaPakka, sourceLeagueTag: undefined };
+      }
+      // Main Cricket: Main + Women's Cricket + Kaccha-Pakka
+      const eligible = isMainCricket || isKacchaPakka || isWomensCricket;
+      let sourceLeagueTag: 'womens' | 'kaccha-pakka' | undefined;
+      if (!isMainCricket) {
+        if (isWomensCricket) sourceLeagueTag = 'womens';
+        else if (isKacchaPakka) sourceLeagueTag = 'kaccha-pakka';
+      }
+      return { eligible, sourceLeagueTag };
+    }
+
+    if (sportId === 'football') {
+      return { eligible: normSports.includes('football'), sourceLeagueTag: undefined };
+    }
+    if (sportId === 'table_tennis') {
+      return {
+        eligible: normSports.some((s) => s === 'table-tennis' || s === 'table_tennis' || s === 'tabletennis'),
+        sourceLeagueTag: undefined,
+      };
+    }
+    if (sportId === 'carrom') {
+      return { eligible: normSports.includes('carrom'), sourceLeagueTag: undefined };
+    }
+    return { eligible: false as const };
+  };
+
+  // 2. Parse Registered Players for the Selected Sport (+ League)
+  const registeredPlayers: PoolPlayer[] = useMemo(() => {
     const fromRegs = registrations
       .filter((r) => {
         const isTestEmail = Boolean(r.email && (r.email.endsWith('@example.com') || r.email.endsWith('@test.com')));
@@ -116,39 +318,25 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
         const isWaitlist = String(r.payment_status || '').toLowerCase() === 'waitlist';
         if (isArchived || isWaitlist) return false;
 
-        const gen = r.general_details || {};
-        const sports = gen.selectedSports || [];
-        const sportId = normalize(r.sport_id || '');
-
-        // Match sport either by selectedSports array or r.sport_id
-        const matchesArray =
-          Array.isArray(sports) &&
-          sports.some((s: string) => {
-            const norm = normalize(s);
-            return norm.includes(curSport) || curSport.includes(norm);
-          });
-        const matchesDirect = sportId.includes(curSport) || curSport.includes(sportId);
-
-        // If sport is cricket and sports list is empty, default include if no other sport is specified
-        if (!matchesArray && !matchesDirect && curSport === 'cricket' && (!sports || sports.length === 0)) {
-          return true;
-        }
-
-        return matchesArray || matchesDirect;
+        return getPlayerEligibility(r, selectedSport, selectedLeague).eligible;
       })
       .map((r) => {
         const gen = r.general_details || {};
         const answers = r.sport_answers || r.answers || {};
+        const cricketAns = answers.cricket || answers['womens-sports'] || answers['kaccha-pakka'] || {};
+        const sportSpecificAns = answers[selectedSport] || answers[selectedSport.replace('_', '-')] || {};
+        const { sourceLeagueTag } = getPlayerEligibility(r, selectedSport, selectedLeague);
 
-        // Extract role if available
-        let role = 'Player';
-        if (answers.cricket_role || answers.role) {
-          role = answers.cricket_role || answers.role;
-        } else if (answers.playing_role) {
-          role = answers.playing_role;
-        } else if (gen.playingRole) {
-          role = gen.playingRole;
-        }
+        const role =
+          cricketAns.role ||
+          cricketAns.playing_role ||
+          sportSpecificAns.role ||
+          sportSpecificAns.playing_role ||
+          answers.cricket_role ||
+          answers.role ||
+          answers.playing_role ||
+          gen.playingRole ||
+          'Player';
 
         return {
           id: r.id,
@@ -156,21 +344,24 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
           name: r.full_name || 'Anonymous Player',
           mobile: r.mobile || '',
           centre: normalizeCentreName(gen.centre || gen.city, 'General'),
-          role: role,
-          battingStyle: answers.batting_style || answers.battingStyle || 'Right Hand Bat',
-          bowlingStyle: answers.bowling_style || answers.bowlingStyle || 'Right Arm Medium',
+          role,
+          battingStyle: cricketAns.batting_style || cricketAns.battingStyle || answers.batting_style || answers.battingStyle || 'Right Hand Bat',
+          bowlingStyle: cricketAns.bowling_style || cricketAns.bowlingStyle || answers.bowling_style || answers.bowlingStyle || 'Right Arm Medium',
           avatarUrl: r.player_photo_url || null,
           paymentStatus: (r.payment_status || 'pending').toLowerCase(),
-        } as CricketPlayer;
+          gender: gen.gender || '',
+          tags: Array.isArray(r.tags) ? r.tags : Array.isArray(gen.tags) ? gen.tags : [],
+          sourceLeagueTag,
+        } as PoolPlayer;
       });
 
     return fromRegs;
-  }, [registrations, selectedSport]);
+  }, [registrations, selectedSport, selectedLeague]);
 
-  // 3. Map of Player ID -> Assigned Team ID
+  // 3. Map of Player ID -> Assigned Team ID (scoped to active Sport + League)
   const playerAssignmentMap = useMemo(() => {
     const map = new Map<string, { teamId: string; teamName: string }>();
-    teams.forEach((t) => {
+    activeTeams.forEach((t) => {
       (t.players || []).forEach((p) => {
         map.set(p.id, { teamId: t.id, teamName: t.name });
         if (p.registrationId) {
@@ -179,7 +370,32 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       });
     });
     return map;
-  }, [teams]);
+  }, [activeTeams]);
+
+  // Cross-league map for Main Cricket: shows if a player is already drafted in Women's or Kaccha-Pakka
+  const otherCricketLeagueMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (selectedSport !== 'cricket' || selectedLeague !== 'main') return map;
+
+    teams
+      .filter((t) => (t.sportId || 'cricket') === 'cricket' && (t.league === 'womens' || t.league === 'kaccha-pakka'))
+      .forEach((team) => {
+        const label = team.league === 'womens' ? `${team.name} (Women's)` : `${team.name} (KP)`;
+        (team.players || []).forEach((p) => {
+          [p.id, p.registrationId].filter(Boolean).forEach((k) => {
+            const key = String(k);
+            const existing = map.get(key) || [];
+            if (!existing.includes(label)) map.set(key, [...existing, label]);
+          });
+        });
+      });
+    return map;
+  }, [teams, selectedSport, selectedLeague]);
+
+  const teamJerseyMap = useMemo(() => {
+    const report = computeTeamJerseyReport(teams, registrations);
+    return new Map(report.teamBreakdowns.map((b) => [b.team.id, b]));
+  }, [teams, registrations]);
 
   // 4. Filtered Player Pool based on search & assignment status
   const filteredPlayerPool = useMemo(() => {
@@ -202,14 +418,38 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     });
   }, [registeredPlayers, playerAssignmentMap, poolFilter, searchTerm]);
 
+  // Auto-save helper for modified teams
+  const persistTeams = async (teamsToSave: CricketTeam[]) => {
+    if (teamsToSave.length === 0) return;
+    setIsSaving(true);
+    setSaveErrorMsg(null);
+    try {
+      const results = await Promise.all(teamsToSave.map((t) => saveCricketTeamToDb(t)));
+      if (results.some((r) => !r)) {
+        throw new Error('Could not save changes to database.');
+      }
+      setSaveSuccessMsg('Auto-saved');
+      setTimeout(() => setSaveSuccessMsg((prev) => (prev === 'Auto-saved' ? null : prev)), 2200);
+    } catch (err: any) {
+      setSaveErrorMsg(err?.message || 'Auto-save failed.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   // Handle Team Creation
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasRulesSet) {
+      alert('Please configure and save Team Rules for this category before creating a team.');
+      return;
+    }
     if (!newTeamName.trim()) return;
 
+    const cleanName = newTeamName.trim();
     const shortName =
       newTeamShortName.trim().toUpperCase() ||
-      newTeamName
+      cleanName
         .split(' ')
         .map((w) => w[0])
         .join('')
@@ -217,12 +457,37 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
         .toUpperCase() ||
       'TEAM';
 
+    const dupName = activeTeams.find((t) => t.name.trim().toLowerCase() === cleanName.toLowerCase());
+    if (dupName) {
+      alert(`A team named "${dupName.name}" already exists in this category.`);
+      return;
+    }
+    const dupShort = activeTeams.find((t) => t.shortName.trim().toUpperCase() === shortName);
+    if (dupShort) {
+      alert(`Short code "${shortName}" is already used by "${dupShort.name}" in this category. Please enter a unique short code.`);
+      return;
+    }
+
+    if (activeRule.targetTeams !== null && activeTeams.length >= activeRule.targetTeams) {
+      const msg = `This category already has ${activeTeams.length}/${activeRule.targetTeams} target teams.`;
+      if (activeRule.enforcement === 'strict') {
+        alert(`Cannot create team: ${msg}`);
+        return;
+      }
+      if (!window.confirm(`⚠️ Team Limit Warning:\n\n${msg}\n\nAre you sure you want to create another team?`)) {
+        return;
+      }
+    }
+
+    const autoColor = COLOR_PRESETS[activeTeams.length % COLOR_PRESETS.length].hex;
     const newTeam: CricketTeam = {
       id: `team-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       name: newTeamName.trim(),
       shortName: shortName,
-      colorCode: newTeamColor,
+      colorCode: autoColor,
       logoUrl: newTeamLogoUrl.trim() || undefined,
+      sportId: selectedSport,
+      league: selectedSport === 'cricket' ? selectedLeague : null,
       players: [],
     };
 
@@ -230,68 +495,195 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     setIsCreateModalOpen(false);
     setNewTeamName('');
     setNewTeamShortName('');
-    setNewTeamColor('#D97706');
     setNewTeamLogoUrl('');
 
-    // Persist to database
-    await saveCricketTeamToDb(newTeam);
+    await persistTeams([newTeam]);
   };
 
-  // Delete Team
+  // Delete Team (guards against teams referenced in scheduled/live matches)
   const handleDeleteTeam = async (teamId: string, teamName: string) => {
     if (!window.confirm(`Are you sure you want to delete team "${teamName}"? All assigned players will return to the unassigned pool.`)) {
       return;
     }
-    setTeams((prev) => prev.filter((t) => t.id !== teamId));
-    await deleteCricketTeamFromDb(teamId);
+    setIsSaving(true);
+    setSaveErrorMsg(null);
+    try {
+      const res = await deleteCricketTeamFromDb(teamId);
+      if (!res.ok) {
+        alert(res.error || 'Failed to delete team.');
+        setSaveErrorMsg(res.error || 'Failed to delete team.');
+        return;
+      }
+      setTeams((prev) => prev.filter((t) => t.id !== teamId));
+      setSaveSuccessMsg('Team deleted');
+      setTimeout(() => setSaveSuccessMsg((prev) => (prev === 'Team deleted' ? null : prev)), 2200);
+    } catch (err: any) {
+      setSaveErrorMsg(err?.message || 'Failed to delete team.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Assign Player to Team
-  const handleAssignPlayer = (player: CricketPlayer, teamId: string) => {
+  // Assign Player to Team (scoped to active sport + league, checked against activeRule, auto-saved)
+  const handleAssignPlayer = (player: PoolPlayer, teamId: string) => {
+    if (!hasRulesSet) {
+      alert('Please configure and save Team Rules for this category before assigning players.');
+      return;
+    }
     if (player.paymentStatus && player.paymentStatus !== 'approved') {
       alert(`Cannot add ${player.name} to a team because payment is still pending.`);
       return;
     }
+
+    const targetTeam = activeTeams.find((t) => t.id === teamId);
+    if (targetTeam) {
+      const alreadyInTarget = targetTeam.players.some((p) => p.id === player.id || p.registrationId === player.id);
+      if (!alreadyInTarget) {
+        const currentCount = targetTeam.players.length;
+        const strictIssues: string[] = [];
+        const warnIssues: string[] = [];
+
+        const pushIssue = (msg: string, mode = activeRule.enforcement) => {
+          if (mode === 'strict') strictIssues.push(msg);
+          else warnIssues.push(msg);
+        };
+
+        if (activeRule.maxPlayers !== null && currentCount + 1 > activeRule.maxPlayers) {
+          pushIssue(`"${targetTeam.name}" already has ${currentCount}/${activeRule.maxPlayers} players.`);
+        }
+
+        // Check dynamic custom rules (Gender, Experience, Tag, Role, League Origin)
+        for (const rule of activeRule.customRules || []) {
+          const ruleMode = rule.enforcement || activeRule.enforcement;
+          const ruleName = getCustomRuleShortLabel(rule);
+          const matchCount = targetTeam.players.filter((p) => matchesCustomRule(p as PoolPlayer, rule)).length;
+          const addingMatch = matchesCustomRule(player, rule);
+
+          if (addingMatch && rule.max !== null && matchCount + 1 > rule.max) {
+            pushIssue(`"${targetTeam.name}" already has ${matchCount}/${rule.max} "${ruleName}" player(s).`, ruleMode);
+          }
+          if (!addingMatch && activeRule.maxPlayers !== null && rule.min > 0) {
+            const needed = Math.max(0, rule.min - matchCount);
+            const remainingAfter = activeRule.maxPlayers - (currentCount + 1);
+            if (remainingAfter < needed) {
+              pushIssue(
+                `"${targetTeam.name}" still needs ${needed} "${ruleName}" player(s) (min ${rule.min}) within its ${activeRule.maxPlayers}-player limit.`,
+                ruleMode
+              );
+            }
+          }
+        }
+
+        if (strictIssues.length > 0) {
+          alert(`Cannot add ${player.name}:\n\n${strictIssues.join('\n')}`);
+          return;
+        }
+        if (warnIssues.length > 0) {
+          const confirmed = window.confirm(
+            `⚠️ Team Composition Warning:\n\n${warnIssues.join('\n')}\n\nAre you sure you want to do this?`
+          );
+          if (!confirmed) return;
+        }
+
+        // Also check if moving this player away from another team in activeTeams leaves that source team below a compulsory min
+        const sourceTeam = activeTeams.find(
+          (t) => t.id !== teamId && t.players.some((p) => p.id === player.id || p.registrationId === player.id)
+        );
+        if (sourceTeam && !checkCanLeaveSourceTeam(sourceTeam, player)) {
+          return;
+        }
+      }
+    }
+
+    const activeTeamIds = new Set(activeTeams.map((t) => t.id));
+    const changedTeams: CricketTeam[] = [];
+    const { sourceLeagueTag: _ignoredTag, ...cleanPlayer } = player;
+
     setTeams((prev) =>
       prev.map((team) => {
-        // If player was already in this team, ignore
+        if (!activeTeamIds.has(team.id)) return team;
+
         if (team.id === teamId) {
           const exists = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
           if (exists) return team;
-          return {
+          const updated = {
             ...team,
-            players: [...team.players, { ...player, isCaptain: false, isViceCaptain: false }],
+            players: [...team.players, { ...cleanPlayer, isCaptain: false, isViceCaptain: false }],
           };
+          changedTeams.push(updated);
+          return updated;
         }
-        // Remove from any other team
-        return {
+
+        const hadPlayer = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
+        if (!hadPlayer) return team;
+        const updated = {
           ...team,
           players: team.players.filter((p) => p.id !== player.id && p.registrationId !== player.id),
         };
+        changedTeams.push(updated);
+        return updated;
       })
     );
     setActiveAssignPlayerId(null);
+    void persistTeams(changedTeams);
   };
 
-  // Remove Player from Team
+  // Helper to warn/block if removing a player drops a team below a compulsory min rule
+  const checkCanLeaveSourceTeam = (sourceTeam: CricketTeam, leavingPlayer: PoolPlayer): boolean => {
+    const strictMsgs: string[] = [];
+    const warnMsgs: string[] = [];
+    for (const rule of activeRule.customRules || []) {
+      if (rule.min <= 0) continue;
+      if (!matchesCustomRule(leavingPlayer, rule)) continue;
+      const remainingMatch = sourceTeam.players.filter(
+        (p) => p.id !== leavingPlayer.id && p.registrationId !== leavingPlayer.id && matchesCustomRule(p as PoolPlayer, rule)
+      ).length;
+      if (remainingMatch < rule.min) {
+        const msg = `Removing "${leavingPlayer.name}" leaves "${sourceTeam.name}" with ${remainingMatch}/${rule.min} "${getCustomRuleShortLabel(rule)}" player(s).`;
+        if ((rule.enforcement || activeRule.enforcement) === 'strict') strictMsgs.push(msg);
+        else warnMsgs.push(msg);
+      }
+    }
+    if (strictMsgs.length > 0) {
+      alert(`Cannot remove player:\n\n${strictMsgs.join('\n')}`);
+      return false;
+    }
+    if (warnMsgs.length > 0) {
+      return window.confirm(`⚠️ Team Composition Warning:\n\n${warnMsgs.join('\n')}\n\nAre you sure you want to do this?`);
+    }
+    return true;
+  };
+
+  // Remove Player from Team (auto-saved)
   const handleRemovePlayerFromTeam = (teamId: string, playerId: string) => {
+    const sourceTeam = teams.find((t) => t.id === teamId);
+    const leaving = sourceTeam?.players.find((p) => p.id === playerId || p.registrationId === playerId);
+    if (sourceTeam && leaving && !checkCanLeaveSourceTeam(sourceTeam, leaving as PoolPlayer)) {
+      return;
+    }
+
+    const changedTeams: CricketTeam[] = [];
     setTeams((prev) =>
       prev.map((team) => {
         if (team.id !== teamId) return team;
-        return {
+        const updated = {
           ...team,
           players: team.players.filter((p) => p.id !== playerId && p.registrationId !== playerId),
         };
+        changedTeams.push(updated);
+        return updated;
       })
     );
+    void persistTeams(changedTeams);
   };
 
-  // Toggle Captain Status
+  // Toggle Captain Status (auto-saved)
   const handleToggleCaptain = (teamId: string, playerId: string) => {
+    const changedTeams: CricketTeam[] = [];
     setTeams((prev) =>
       prev.map((team) => {
         if (team.id !== teamId) return team;
-        return {
+        const updated = {
           ...team,
           players: team.players.map((p) => {
             if (p.id === playerId || p.registrationId === playerId) {
@@ -302,23 +694,26 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                 isViceCaptain: willBeCaptain ? false : p.isViceCaptain,
               };
             }
-            // If another player was captain and we just made this one captain, remove old captain
             return {
               ...p,
               isCaptain: false,
             };
           }),
         };
+        changedTeams.push(updated);
+        return updated;
       })
     );
+    void persistTeams(changedTeams);
   };
 
-  // Toggle Vice Captain Status
+  // Toggle Vice Captain Status (auto-saved)
   const handleToggleViceCaptain = (teamId: string, playerId: string) => {
+    const changedTeams: CricketTeam[] = [];
     setTeams((prev) =>
       prev.map((team) => {
         if (team.id !== teamId) return team;
-        return {
+        const updated = {
           ...team,
           players: team.players.map((p) => {
             if (p.id === playerId || p.registrationId === playerId) {
@@ -335,13 +730,20 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
             };
           }),
         };
+        changedTeams.push(updated);
+        return updated;
       })
     );
+    void persistTeams(changedTeams);
   };
 
-  // Auto-Draft / Balance Unassigned Players
+  // Auto-Draft / Balance Unassigned Players (respects activeRule limits, scoped to activeTeams, auto-saved)
   const handleAutoDraft = () => {
-    if (teams.length === 0) {
+    if (!hasRulesSet) {
+      alert('Please configure and save Team Rules for this category before running Auto-Draft.');
+      return;
+    }
+    if (activeTeams.length === 0) {
       alert('Please create at least one team before running Auto-Draft!');
       return;
     }
@@ -354,71 +756,131 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     );
 
     if (unassigned.length === 0) {
-      alert('All registered players are already assigned to teams!');
+      alert('All eligible approved players are already assigned to teams!');
       return;
     }
 
-    // Shuffle unassigned players
-    const shuffled = [...unassigned].sort(() => Math.random() - 0.5);
+    const updatedActive = activeTeams.map((t) => ({ ...t, players: [...t.players] }));
+    const pool = [...unassigned].sort(() => Math.random() - 0.5);
+    const assignedIds = new Set<string>();
 
-    const updatedTeams = teams.map((t) => ({ ...t, players: [...t.players] }));
+    const canAddToTeam = (team: CricketTeam, player: PoolPlayer) => {
+      if (activeRule.maxPlayers !== null && team.players.length >= activeRule.maxPlayers) return false;
 
-    shuffled.forEach((player, idx) => {
-      const targetTeamIndex = idx % updatedTeams.length;
-      updatedTeams[targetTeamIndex].players.push({
-        ...player,
-        isCaptain: false,
-        isViceCaptain: false,
-      });
-    });
-
-    setTeams(updatedTeams);
-  };
-
-  // Save All Teams to MySQL DB
-  const handleSaveAllTeams = async () => {
-    setIsSaving(true);
-    setSaveSuccessMsg(null);
-    try {
-      for (const team of teams) {
-        await saveCricketTeamToDb(team);
+      for (const rule of activeRule.customRules || []) {
+        const matchCount = team.players.filter((p) => matchesCustomRule(p as PoolPlayer, rule)).length;
+        const isMatch = matchesCustomRule(player, rule);
+        if (isMatch && rule.max !== null && matchCount >= rule.max) return false;
+        if (!isMatch && activeRule.maxPlayers !== null && rule.min > 0) {
+          const needed = Math.max(0, rule.min - matchCount);
+          const remainingAfter = activeRule.maxPlayers - (team.players.length + 1);
+          if (remainingAfter < needed) return false;
+        }
       }
-      setSaveSuccessMsg('All teams and squads saved successfully to MySQL!');
-      setTimeout(() => setSaveSuccessMsg(null), 4000);
-    } catch (err: any) {
-      alert('Failed to save teams: ' + (err.message || 'Unknown error'));
-    } finally {
-      setIsSaving(false);
-    }
-  };
+      return true;
+    };
 
-  // Export Teams to CSV
-  const handleExportTeams = () => {
-    if (teams.length === 0) {
-      alert('No teams available to export.');
+    const pushPlayer = (team: CricketTeam, player: PoolPlayer) => {
+      const { sourceLeagueTag: _ignoredTag, ...cleanPlayer } = player;
+      team.players.push({ ...cleanPlayer, isCaptain: false, isViceCaptain: false });
+      assignedIds.add(player.id);
+    };
+
+    let addedCount = 0;
+
+    // 1. Satisfy customRules with min > 0
+    for (const rule of activeRule.customRules || []) {
+      if (rule.min <= 0) continue;
+      for (const team of updatedActive) {
+        while (team.players.filter((p) => matchesCustomRule(p as PoolPlayer, rule)).length < rule.min) {
+          const candidate = pool.find(
+            (p) => !assignedIds.has(p.id) && matchesCustomRule(p, rule) && canAddToTeam(team, p)
+          );
+          if (!candidate) break;
+          pushPlayer(team, candidate);
+          addedCount++;
+        }
+      }
+    }
+
+    // 3. Distribute remaining eligible players evenly by smallest squad size
+    for (const player of pool) {
+      if (assignedIds.has(player.id)) continue;
+      const candidates = updatedActive
+        .filter((t) => canAddToTeam(t, player))
+        .sort((a, b) => a.players.length - b.players.length);
+      if (candidates.length === 0) continue;
+      pushPlayer(candidates[0], player);
+      addedCount++;
+    }
+
+    if (addedCount === 0) {
+      alert('No players could be auto-drafted without exceeding current team composition rules.');
       return;
     }
 
-    const headers = ['Team Name', 'Team Short Code', 'Player Name', 'Role', 'Captaincy', 'Mobile', 'Centre'];
+    const activeById = new Map(updatedActive.map((t) => [t.id, t]));
+    setTeams((prev) => prev.map((t) => activeById.get(t.id) || t));
+    void persistTeams(updatedActive);
+  };
+
+  // Export Active Teams to CSV
+  const handleExportTeams = () => {
+    if (activeTeams.length === 0) {
+      alert('No teams available to export in this category.');
+      return;
+    }
+
+    const headers = [
+      'Team Name',
+      'Team Short Code',
+      'Sport',
+      'League',
+      'Player Name',
+      'Role',
+      'Captaincy',
+      'Mobile',
+      'Centre',
+      'Jersey Size',
+      'Custom Jersey Name',
+      'Preferred Jersey #',
+      'Personal Extra T-Shirt',
+      'Cross-Team (+Kit)',
+    ];
     const rows: string[][] = [];
 
-    teams.forEach((team) => {
+    activeTeams.forEach((team) => {
+      const sportLabel = team.sportId || selectedSport;
+      const leagueLabel = team.league || (sportLabel === 'cricket' ? 'main' : '-');
+      const jerseyInfo = teamJerseyMap.get(team.id);
+      const detailMap = new Map(
+        (jerseyInfo?.players || []).map((d) => [d.player.registrationId || d.player.id, d])
+      );
+
       if (team.players.length === 0) {
-        rows.push([team.name, team.shortName, '(No Players Assigned)', '-', '-', '-', '-']);
+        rows.push([team.name, team.shortName, sportLabel, leagueLabel, '(No Players Assigned)', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
       } else {
         team.players.forEach((player) => {
           let cap = 'Player';
           if (player.isCaptain) cap = 'Captain (C)';
           else if (player.isViceCaptain) cap = 'Vice-Captain (VC)';
+          const jd = detailMap.get(player.registrationId || player.id);
 
           rows.push([
             team.name,
             team.shortName,
+            sportLabel,
+            leagueLabel,
             player.name,
             player.role || 'Player',
             cap,
             player.mobile || '-',
             player.centre || '-',
+            jd?.size || 'L',
+            jd?.customJerseyName || player.name.toUpperCase(),
+            jd?.preferredJerseyNumber || '-',
+            jd?.hasExtraTshirt ? 'YES (+1 Personal)' : 'NO',
+            jd && jd.otherTeams.length > 0 ? `YES (Also in: ${jd.otherTeams.join(', ')})` : 'NO',
           ]);
         });
       }
@@ -433,11 +895,15 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `RPL_Season9_${selectedSport.toUpperCase()}_Teams.csv`);
+    const fileSuffix = selectedSport === 'cricket' ? `${selectedSport}_${selectedLeague}` : selectedSport;
+    link.setAttribute('download', `RPL_Season9_${fileSuffix.toUpperCase()}_Teams.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
+
+  const activeSportMeta = AVAILABLE_SPORTS.find((s) => s.id === selectedSport);
+  const activeLeagueMeta = CRICKET_LEAGUES.find((l) => l.id === selectedLeague);
 
   return (
     <div className="space-y-6 pb-20">
@@ -449,20 +915,61 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                 <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">RPL Team Maker</h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px] uppercase tracking-wider border border-amber-300">
-                  {teams.length} Teams Built
+                  {activeTeams.length}
+                  {activeRule.targetTeams ? ` / ${activeRule.targetTeams}` : ''} Teams
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold text-[10px] border border-slate-200 flex items-center space-x-1">
+                  {isSaving ? (
+                    <>
+                      <RefreshCw className="w-3 h-3 animate-spin text-amber-500" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      <span>Auto-Save On</span>
+                    </>
+                  )}
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Draft and assign registered tournament players into official teams with captains and vice-captains.
+                Draft and assign registered tournament players into official teams. Changes save automatically to MySQL.
               </p>
             </div>
           </div>
 
           {/* Global Actions */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void loadTeams();
+                onRefresh?.();
+              }}
+              disabled={isLoadingTeams}
+              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer active:scale-95 disabled:opacity-50"
+              title="Sync latest teams & registrations"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isLoadingTeams ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDraftRules(teamRules);
+                setIsRulesModalOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer active:scale-95"
+              title="Configure team size & female player rules"
+            >
+              <Settings className="w-3.5 h-3.5 text-slate-600" />
+              <span>Team Rules</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExportTeams}
@@ -475,53 +982,137 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
 
             <button
               type="button"
+              disabled={!hasRulesSet}
               onClick={() => setIsCreateModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-extrabold transition-all flex items-center space-x-1.5 shadow-md shadow-amber-500/20 cursor-pointer active:scale-95"
+              title={!hasRulesSet ? 'Configure & save Team Rules for this category first' : 'Create a new team'}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ${
+                hasRulesSet
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md shadow-amber-500/20 cursor-pointer active:scale-95'
+                  : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+              }`}
             >
               <Plus className="w-4 h-4" />
               <span>New Team</span>
             </button>
-
-            <button
-              type="button"
-              onClick={handleSaveAllTeams}
-              disabled={isSaving}
-              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold transition-all flex items-center space-x-1.5 shadow-md shadow-slate-900/20 cursor-pointer disabled:opacity-50 active:scale-95"
-            >
-              {isSaving ? <RefreshCw className="w-4 h-4 animate-spin text-amber-400" /> : <Save className="w-4 h-4" />}
-              <span>{isSaving ? 'Saving...' : 'Save Squads'}</span>
-            </button>
           </div>
         </div>
 
-        {/* Save Notification alert */}
+        {/* Rules Required Banner */}
+        {!hasRulesSet && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+            <div className="flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Team rules are not set for <strong>{selectedSport === 'cricket' ? activeLeagueMeta?.name : activeSportMeta?.name}</strong> yet. Set &amp; save rules before creating teams or assigning players.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftRules(teamRules);
+                setIsRulesModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-extrabold text-[11px] shrink-0 cursor-pointer"
+            >
+              Set Rules Now
+            </button>
+          </div>
+        )}
+
+        {/* Save Notification / Error alerts */}
         {saveSuccessMsg && (
           <div className="flex items-center space-x-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold animate-fadeIn">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{saveSuccessMsg}</span>
           </div>
         )}
+        {saveErrorMsg && (
+          <div className="flex items-center space-x-2 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{saveErrorMsg}</span>
+          </div>
+        )}
 
         {/* Sport Navigation Tabs */}
-        <div className="flex items-center space-x-2 overflow-x-auto pb-1 mobile-hide-scrollbar border-t border-slate-100 pt-3">
-          {AVAILABLE_SPORTS.map((sport) => {
-            const isSelected = selectedSport === sport.id;
-            return (
-              <button
-                key={sport.id}
-                type="button"
-                onClick={() => setSelectedSport(sport.id)}
-                className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ${
-                  isSelected
-                    ? 'bg-slate-900 text-amber-300 shadow-sm'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
-                }`}
-              >
-                <span>{sport.icon}</span>
-                <span>{sport.name}</span>
-              </button>
-            );
-          })}
+        <div className="space-y-3 border-t border-slate-100 pt-3">
+          <div className="flex items-center space-x-2 overflow-x-auto pb-1 mobile-hide-scrollbar">
+            {AVAILABLE_SPORTS.map((sport) => {
+              const isSelected = selectedSport === sport.id;
+              const sportTeamCount = teams.filter((t) => (t.sportId || 'cricket') === sport.id).length;
+              return (
+                <button
+                  key={sport.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSport(sport.id);
+                    setActiveAssignPlayerId(null);
+                    setPoolFilter('all');
+                  }}
+                  className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ${
+                    isSelected
+                      ? 'bg-slate-900 text-amber-300 shadow-sm'
+                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
+                  }`}
+                >
+                  <span>{sport.icon}</span>
+                  <span>{sport.name}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      isSelected ? 'bg-amber-400/20 text-amber-200' : 'bg-slate-200/70 text-slate-600'
+                    }`}
+                  >
+                    {sportTeamCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Cricket League Sub-Tabs */}
+          {selectedSport === 'cricket' && (
+            <div className="flex flex-wrap items-center gap-2 bg-slate-50/80 p-2 rounded-2xl border border-slate-200/70">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-2">
+                League:
+              </span>
+              {CRICKET_LEAGUES.map((league) => {
+                const isSelected = selectedLeague === league.id;
+                const leagueTeamCount = teams.filter(
+                  (t) => (t.sportId || 'cricket') === 'cricket' && (t.league || 'main') === league.id
+                ).length;
+                return (
+                  <button
+                    key={league.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLeague(league.id);
+                      setActiveAssignPlayerId(null);
+                      setPoolFilter('all');
+                    }}
+                    title={league.subtitle}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                    }`}
+                  >
+                    <span>{league.name}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                        isSelected ? 'bg-slate-950/15 text-slate-950' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {leagueTeamCount}
+                    </span>
+                  </button>
+                );
+              })}
+              {selectedLeague === 'main' && (
+                <span className="text-[11px] font-medium text-slate-500 ml-auto px-2 hidden sm:inline">
+                  Women&apos;s &amp; Kaccha-Pakka players can also be drafted into Main teams
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -611,12 +1202,17 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                 <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-xs font-bold text-slate-600">No players found</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  {searchTerm ? 'Try adjusting your search criteria' : `No registrations found for ${selectedSport}`}
+                  {searchTerm
+                    ? 'Try adjusting your search criteria'
+                    : `No registrations found for ${selectedSport === 'cricket' ? activeLeagueMeta?.name : activeSportMeta?.name}`}
                 </p>
               </div>
             ) : (
               filteredPlayerPool.map((player) => {
                 const assigned = playerAssignmentMap.get(player.id) || (player.registrationId ? playerAssignmentMap.get(player.registrationId) : null);
+                const otherLeagueTeams =
+                  otherCricketLeagueMap.get(player.id) ||
+                  (player.registrationId ? otherCricketLeagueMap.get(player.registrationId) : undefined);
                 const isDropdownOpen = activeAssignPlayerId === player.id;
                 const isPaymentPending = player.paymentStatus !== 'approved';
 
@@ -660,6 +1256,24 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                           <span className="px-1.5 py-0.2 rounded-md bg-slate-100 text-slate-600 font-mono text-[9px] shrink-0">
                             {player.role || 'Player'}
                           </span>
+                          {player.sourceLeagueTag === 'womens' && (
+                            <span className="px-1.5 py-0.2 rounded-md bg-pink-50 text-pink-700 border border-pink-200 font-bold text-[9px] shrink-0">
+                              Women&apos;s
+                            </span>
+                          )}
+                          {player.sourceLeagueTag === 'kaccha-pakka' && (
+                            <span className="px-1.5 py-0.2 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[9px] shrink-0">
+                              Kaccha-Pakka
+                            </span>
+                          )}
+                          {otherLeagueTeams && otherLeagueTeams.length > 0 && (
+                            <span
+                              className="px-1.5 py-0.2 rounded-md bg-violet-50 text-violet-700 border border-violet-200 font-bold text-[9px] shrink-0"
+                              title={`Already drafted in: ${otherLeagueTeams.join(', ')}`}
+                            >
+                              Also in: {otherLeagueTeams.join(', ')}
+                            </span>
+                          )}
                           {isPaymentPending && (
                             <span className="px-1.5 py-0.2 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[9px] shrink-0">
                               Payment Pending
@@ -713,6 +1327,17 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                             <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                      ) : !hasRulesSet ? (
+                        <div title="Configure & save Team Rules for this league before assigning players">
+                          <button
+                            type="button"
+                            disabled
+                            className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 font-bold text-[10px] flex items-center space-x-1 cursor-not-allowed select-none opacity-60"
+                          >
+                            <UserPlus className="w-3 h-3 text-slate-400" />
+                            <span>Set Rules First</span>
+                          </button>
+                        </div>
                       ) : isPaymentPending ? (
                         <div title="Payment pending verification — cannot draft into squad until payment is approved">
                           <button
@@ -743,10 +1368,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                               <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                                 Select Target Team
                               </div>
-                              {teams.length === 0 ? (
+                              {activeTeams.length === 0 ? (
                                 <p className="px-2 py-1 text-[11px] text-slate-400">Create a team first</p>
                               ) : (
-                                teams.map((t) => (
+                                activeTeams.map((t) => (
                                   <button
                                     key={t.id}
                                     type="button"
@@ -780,45 +1405,112 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
 
         {/* RIGHT COLUMN: Teams Board (7 Cols on LG) */}
         <div className="lg:col-span-7 space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h3 className="font-extrabold text-base text-slate-900 tracking-tight">
-                {selectedSport.toUpperCase()} Teams & Squads ({teams.length})
+                {selectedSport === 'cricket' ? activeLeagueMeta?.name : activeSportMeta?.name} Teams &amp; Squads ({activeTeams.length})
               </h3>
               <p className="text-xs text-slate-500 font-medium">
                 Click Captain or Vice-Captain toggles on assigned players to set leadership.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsCreateModalOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer active:scale-95"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Team</span>
-            </button>
+            <div className="flex items-center space-x-2">
+              {activeTeams.length > 0 && (
+                <button
+                  type="button"
+                  disabled={!hasRulesSet}
+                  onClick={handleAutoDraft}
+                  className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center space-x-1.5 ${
+                    hasRulesSet
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer active:scale-95'
+                      : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-60'
+                  }`}
+                  title={!hasRulesSet ? 'Set Team Rules first' : 'Randomly distribute unassigned approved players across teams in this view'}
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span>Auto-Draft</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!hasRulesSet}
+                onClick={() => setIsCreateModalOpen(true)}
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center space-x-1.5 ${
+                  hasRulesSet
+                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs cursor-pointer active:scale-95'
+                    : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                }`}
+                title={!hasRulesSet ? 'Set Team Rules first' : 'Add a new team'}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Team</span>
+              </button>
+            </div>
           </div>
+
+          {/* Existing Team Rule Violations Summary */}
+          {(() => {
+            const flagged = activeTeams
+              .map((t) => ({ team: t, issues: getTeamComplianceIssues(t, activeRule) }))
+              .filter((x) => x.issues.length > 0);
+            if (flagged.length === 0) return null;
+            return (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1">
+                <div className="font-extrabold flex items-center space-x-1.5">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{flagged.length} Team(s) Need Attention</span>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-medium text-rose-800 pl-5">
+                  {flagged.map(({ team, issues }) => (
+                    <span key={team.id}>
+                      <strong>{team.name}:</strong> {issues.join(', ')}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Teams Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {teams.length === 0 ? (
+            {activeTeams.length === 0 ? (
               <div className="col-span-full bg-white rounded-3xl p-8 border border-slate-200 text-center space-y-3">
                 <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
-                <h4 className="font-extrabold text-sm text-slate-800">No Teams Created Yet</h4>
+                <h4 className="font-extrabold text-sm text-slate-800">
+                  No {selectedSport === 'cricket' ? activeLeagueMeta?.name : activeSportMeta?.name} Teams Yet
+                </h4>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  Click the "+ New Team" button above to create your first team and start drafting registered players.
+                  {hasRulesSet
+                    ? 'Click "+ New Team" above to create your first team in this category and start drafting players.'
+                    : 'Set and save Team Rules for this category first, then create your teams.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(true)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 text-amber-300 font-bold text-xs cursor-pointer hover:bg-slate-800"
-                >
-                  Create Team Now
-                </button>
+                {hasRulesSet ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateModalOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-amber-300 font-bold text-xs cursor-pointer hover:bg-slate-800"
+                  >
+                    Create Team Now
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftRules(teamRules);
+                      setIsRulesModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-amber-300 font-bold text-xs cursor-pointer hover:bg-slate-800"
+                  >
+                    Set Rules Now
+                  </button>
+                )}
               </div>
             ) : (
-              teams.map((team) => (
+              activeTeams.map((team) => {
+                const playersOver = activeRule.maxPlayers !== null && team.players.length > activeRule.maxPlayers;
+
+                return (
                 <div
                   key={team.id}
                   className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col hover:border-slate-300 transition-all"
@@ -836,9 +1528,47 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                         <h4 className="font-extrabold text-sm text-white tracking-tight truncate drop-shadow-xs">
                           {team.name}
                         </h4>
-                        <span className="text-[10px] font-semibold text-white/80 uppercase tracking-wider">
-                          {team.players.length} Players Drafted
-                        </span>
+                        <div className="flex items-center space-x-1.5 flex-wrap gap-y-0.5 mt-0.5">
+                          <span
+                            className={`text-[10px] font-semibold uppercase tracking-wider ${
+                              playersOver ? 'text-rose-200 font-extrabold' : 'text-white/85'
+                            }`}
+                          >
+                            {team.players.length}
+                            {activeRule.maxPlayers ? `/${activeRule.maxPlayers}` : ''} Players
+                          </span>
+                          {(activeRule.customRules || []).map((cRule) => {
+                            const cnt = team.players.filter((p) => matchesCustomRule(p as PoolPlayer, cRule)).length;
+                            const missing = cnt < cRule.min;
+                            const over = cRule.max !== null && cnt > cRule.max;
+                            return (
+                              <span
+                                key={cRule.id}
+                                className={`px-1.5 py-0.2 rounded text-[9px] font-extrabold ${
+                                  over
+                                    ? 'bg-rose-500/90 text-white'
+                                    : missing
+                                    ? 'bg-black/30 text-amber-200'
+                                    : 'bg-emerald-500/90 text-white'
+                                }`}
+                              >
+                                {getCustomRuleShortLabel(cRule)}: {cnt}
+                                {cRule.max !== null ? `/${cRule.max}` : cRule.min > 0 ? `/${cRule.min}` : ''}
+                                {missing ? ' (Req)' : ''}
+                              </span>
+                            );
+                          })}
+                          {team.players.length > 0 && !team.players.some((p) => p.isCaptain) && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-black/30 text-amber-200">
+                              No C
+                            </span>
+                          )}
+                          {team.players.length > 0 && !team.players.some((p) => p.isViceCaptain) && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-black/25 text-white/80">
+                              No VC
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -852,6 +1582,34 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                     </button>
                   </div>
 
+                  {/* Team Jersey Summary Strip */}
+                  {(() => {
+                    const jInfo = teamJerseyMap.get(team.id);
+                    if (!jInfo || jInfo.totalKits === 0) return null;
+                    const sizeParts = JERSEY_SIZES.filter((s) => (jInfo.sizeCounts[s] || 0) > 0).map(
+                      (s) => `${s}:${jInfo.sizeCounts[s]}`
+                    );
+                    return (
+                      <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-700">
+                          <Shirt className="w-3 h-3 text-amber-600 shrink-0" />
+                          <span>{jInfo.totalKits} Team Kits</span>
+                          <span className="text-slate-400 font-mono text-[9px]">
+                            ({sizeParts.join(' • ')})
+                          </span>
+                        </div>
+                        {jInfo.crossTeamCount > 0 && (
+                          <span
+                            className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200 font-extrabold text-[9px]"
+                            title="Players in this team who are also in another team (require 1 kit per team)"
+                          >
+                            +{jInfo.crossTeamCount} Cross-Team
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* Team Squad List */}
                   <div className="p-3.5 flex-1 space-y-1.5 max-h-[300px] overflow-y-auto">
                     {team.players.length === 0 ? (
@@ -861,7 +1619,12 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                         <p className="text-[10px] opacity-75">Add players from the left pool</p>
                       </div>
                     ) : (
-                      team.players.map((player) => (
+                      team.players.map((player) => {
+                        const jInfo = teamJerseyMap.get(team.id);
+                        const jDetail = jInfo?.players.find(
+                          (d) => (d.player.registrationId || d.player.id) === (player.registrationId || player.id)
+                        );
+                        return (
                         <div
                           key={player.id}
                           className="p-2 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between gap-2 hover:bg-slate-100/60 transition-colors"
@@ -869,7 +1632,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                           <div className="flex items-center space-x-2 min-w-0">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
                             <div className="min-w-0">
-                              <div className="flex items-center space-x-1.5">
+                              <div className="flex items-center space-x-1.5 flex-wrap gap-y-0.5">
                                 <span className="font-bold text-xs text-slate-800 truncate">{player.name}</span>
                                 {player.isCaptain && (
                                   <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-black text-[9px] tracking-wider uppercase shrink-0">
@@ -881,6 +1644,42 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                                     VC
                                   </span>
                                 )}
+                                {jDetail && (
+                                  <span className="px-1.5 py-0.2 rounded-md bg-white border border-slate-200 text-slate-600 font-mono text-[9px] font-bold shrink-0">
+                                    {jDetail.size}
+                                  </span>
+                                )}
+                                {jDetail && jDetail.otherTeams.length > 0 && (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded-md bg-violet-50 border border-violet-200 text-violet-700 font-bold text-[9px] shrink-0"
+                                    title={`Also in: ${jDetail.otherTeams.join(', ')}`}
+                                  >
+                                    Cross-Team
+                                  </span>
+                                )}
+                                {(() => {
+                                  const st = regStatusMap.get(player.registrationId || player.id);
+                                  if (!st) return null;
+                                  if (st.isArchived) {
+                                    return (
+                                      <span className="px-1.5 py-0.2 rounded-md bg-rose-100 border border-rose-300 text-rose-800 font-extrabold text-[9px] shrink-0">
+                                        Archived
+                                      </span>
+                                    );
+                                  }
+                                  if (st.paymentStatus !== 'approved') {
+                                    return (
+                                      <span className="px-1.5 py-0.2 rounded-md bg-amber-100 border border-amber-300 text-amber-800 font-extrabold text-[9px] shrink-0">
+                                        {st.paymentStatus === 'waitlist'
+                                          ? 'Waitlist'
+                                          : st.paymentStatus === 'rejected'
+                                          ? 'Rejected'
+                                          : 'Payment Pending'}
+                                      </span>
+                                    );
+                                  }
+                                  return null;
+                                })()}
                               </div>
                               <span className="text-[10px] text-slate-400 font-medium block truncate">
                                 {player.role || 'Player'} {player.centre ? `• ${player.centre}` : ''}
@@ -924,11 +1723,13 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                             </button>
                           </div>
                         </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -945,7 +1746,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                 </div>
                 <div>
                   <h3 className="font-extrabold text-sm text-slate-900">Create New Team</h3>
-                  <p className="text-[11px] text-slate-500 font-medium">Add a new squad for {selectedSport}</p>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Add a new squad for {selectedSport === 'cricket' ? activeLeagueMeta?.name : activeSportMeta?.name}
+                  </p>
                 </div>
               </div>
               <button
@@ -986,30 +1789,6 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-2">Team Theme Color</label>
-                <div className="grid grid-cols-4 gap-2">
-                  {COLOR_PRESETS.map((color) => {
-                    const isSelected = newTeamColor === color.hex;
-                    return (
-                      <button
-                        key={color.hex}
-                        type="button"
-                        onClick={() => setNewTeamColor(color.hex)}
-                        className={`p-2 rounded-xl border text-left flex items-center space-x-2 transition-all cursor-pointer ${
-                          isSelected
-                            ? 'border-slate-900 bg-slate-100 ring-2 ring-slate-900/10'
-                            : 'border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${color.bg}`} />
-                        <span className="text-[10px] font-bold text-slate-700 truncate">{color.name.split(' ')[0]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <div className="pt-2 flex items-center justify-end space-x-2">
                 <button
                   type="button"
@@ -1026,6 +1805,373 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* TEAM COMPOSITION RULES MODAL */}
+      {isRulesModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 border border-slate-200 shadow-2xl space-y-5 animate-scaleUp max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-slate-900 text-amber-300 flex items-center justify-center font-bold">
+                  <Settings className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900">Team Composition Rules</h3>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Customize squad limits, female player quotas, and warning/strict enforcement per sport &amp; league.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRulesModalOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto pr-1 space-y-3 flex-1">
+              {[
+                { key: 'cricket:main', label: '🏏 Main Cricket' },
+                { key: 'cricket:womens', label: "🏏 Women's Cricket" },
+                { key: 'cricket:kaccha-pakka', label: '🏏 Kaccha-Pakka Cricket' },
+                { key: 'football', label: '⚽ Football' },
+                { key: 'table_tennis', label: '🏓 Table Tennis' },
+                { key: 'carrom', label: '🎯 Carrom' },
+              ]
+                .filter(({ key }) => key === activeRuleKey)
+                .map(({ key, label }) => {
+                const rule = draftRules[key] || DEFAULT_TEAM_RULES[key];
+                const updateField = (patch: Partial<TeamCompositionRule>) => {
+                  setDraftRules((prev) => ({
+                    ...prev,
+                    [key]: { ...rule, ...patch },
+                  }));
+                };
+                const parseNullableNum = (val: string) => {
+                  if (val.trim() === '') return null;
+                  const n = parseInt(val, 10);
+                  return Number.isFinite(n) && n >= 0 ? n : null;
+                };
+
+                return (
+                  <div
+                    key={key}
+                    className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                      key === activeRuleKey ? 'bg-amber-50/50 border-amber-300' : 'bg-slate-50/70 border-slate-200/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-extrabold text-slate-900">{label}</span>
+                      <select
+                        value={rule.enforcement}
+                        onChange={(e) => updateField({ enforcement: e.target.value as 'warn' | 'strict' })}
+                        className="px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                      >
+                        <option value="warn">Warn &amp; Ask Confirmation (Default)</option>
+                        <option value="strict">Strict Block (No Override)</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-1">Target Teams</label>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="∞"
+                          value={rule.targetTeams ?? ''}
+                          onChange={(e) => updateField({ targetTeams: parseNullableNum(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-900 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-1">Max Players</label>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="∞"
+                          value={rule.maxPlayers ?? ''}
+                          onChange={(e) => updateField({ maxPlayers: parseNullableNum(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-900 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Dynamic Custom Rules for this category */}
+                    <div className="pt-2 border-t border-slate-200/70 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                          Custom Rules ({(rule.customRules || []).length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newRule: CustomCompositionRule = {
+                              id: `rule-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+                              criterion: 'experience',
+                              value: 'new',
+                              min: 1,
+                              max: null,
+                              enforcement: rule.enforcement,
+                            };
+                            updateField({ customRules: [...(rule.customRules || []), newRule] });
+                          }}
+                          className="px-2 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 text-[10px] font-bold text-slate-700 flex items-center space-x-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3 text-amber-600" />
+                          <span>Add Rule</span>
+                        </button>
+                      </div>
+
+                      {(rule.customRules || []).map((cRule, idx) => {
+                        const updateCustomRule = (patch: Partial<CustomCompositionRule>) => {
+                          const next = [...(rule.customRules || [])];
+                          next[idx] = { ...cRule, ...patch };
+                          updateField({ customRules: next });
+                        };
+                        const removeCustomRule = () => {
+                          const next = (rule.customRules || []).filter((_, i) => i !== idx);
+                          updateField({ customRules: next });
+                        };
+                        const defaultValueForCriterion = (c: CustomRuleCriterion) => {
+                          if (c === 'experience') return 'new';
+                          if (c === 'gender') return 'female';
+                          if (c === 'role') return 'Batter';
+                          if (c === 'league_origin') return 'womens';
+                          return availablePlayerTags[0] || '';
+                        };
+
+                        return (
+                          <div
+                            key={cRule.id}
+                            className="p-2.5 rounded-xl bg-white border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
+                          >
+                            <div className="sm:col-span-3">
+                              <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Match By</label>
+                              <select
+                                value={cRule.criterion}
+                                onChange={(e) => {
+                                  const nextCrit = e.target.value as CustomRuleCriterion;
+                                  updateCustomRule({
+                                    criterion: nextCrit,
+                                    value: defaultValueForCriterion(nextCrit),
+                                  });
+                                }}
+                                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                              >
+                                <option value="experience">RPL Experience</option>
+                                <option value="tag">Player Tag</option>
+                                <option value="gender">Gender</option>
+                                <option value="role">Playing Role</option>
+                                <option value="league_origin">League Origin</option>
+                              </select>
+                            </div>
+
+                            <div className="sm:col-span-3">
+                              <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Value</label>
+                              {cRule.criterion === 'experience' ? (
+                                <select
+                                  value={cRule.value}
+                                  onChange={(e) => updateCustomRule({ value: e.target.value })}
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                                >
+                                  <option value="new">New (No S6–S8 Stats)</option>
+                                  <option value="returning">Returning (Played S6–S8)</option>
+                                </select>
+                              ) : cRule.criterion === 'gender' ? (
+                                <select
+                                  value={cRule.value}
+                                  onChange={(e) => updateCustomRule({ value: e.target.value })}
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                                >
+                                  <option value="female">Female</option>
+                                  <option value="male">Male</option>
+                                </select>
+                              ) : cRule.criterion === 'role' ? (
+                                <select
+                                  value={cRule.value}
+                                  onChange={(e) => updateCustomRule({ value: e.target.value })}
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                                >
+                                  <option value="Batter">Batter</option>
+                                  <option value="Bowler">Bowler</option>
+                                  <option value="All-rounder">All-rounder</option>
+                                  <option value="Wicketkeeper">Wicketkeeper</option>
+                                </select>
+                              ) : cRule.criterion === 'league_origin' ? (
+                                <select
+                                  value={cRule.value}
+                                  onChange={(e) => updateCustomRule({ value: e.target.value })}
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                                >
+                                  <option value="womens">Women&apos;s League</option>
+                                  <option value="kaccha-pakka">Kaccha-Pakka</option>
+                                </select>
+                              ) : (
+                                <>
+                                  <input
+                                    type="text"
+                                    list="rpl-player-tags-list"
+                                    placeholder="e.g. Senior"
+                                    value={cRule.value}
+                                    onChange={(e) => updateCustomRule({ value: e.target.value })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                                  />
+                                  <datalist id="rpl-player-tags-list">
+                                    {availablePlayerTags.map((tag) => (
+                                      <option key={tag} value={tag} />
+                                    ))}
+                                  </datalist>
+                                </>
+                              )}
+                            </div>
+
+                            <div className="sm:col-span-2">
+                              <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Min</label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={cRule.min ?? 0}
+                                onChange={(e) => updateCustomRule({ min: parseNullableNum(e.target.value) ?? 0 })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+
+                            <div className="sm:col-span-2">
+                              <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Max</label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="∞"
+                                value={cRule.max ?? ''}
+                                onChange={(e) => updateCustomRule({ max: parseNullableNum(e.target.value) })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+
+                            <div className="sm:col-span-2 flex items-end gap-1">
+                              <div className="flex-1 min-w-0">
+                                <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Mode</label>
+                                <select
+                                  value={cRule.enforcement || rule.enforcement}
+                                  onChange={(e) => updateCustomRule({ enforcement: e.target.value as 'warn' | 'strict' })}
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800"
+                                >
+                                  <option value="warn">Warn</option>
+                                  <option value="strict">Strict</option>
+                                </select>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={removeCustomRule}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                                title="Remove rule"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="sm:col-span-12 text-[10px] font-semibold">
+                              {(() => {
+                                const matchCnt = registeredPlayers.filter((p) => matchesCustomRule(p, cRule)).length;
+                                return (
+                                  <span className={matchCnt === 0 ? 'text-rose-600 font-bold' : 'text-slate-500'}>
+                                    {matchCnt} eligible player{matchCnt === 1 ? '' : 's'} in this pool match this rule
+                                    {matchCnt === 0 && cRule.criterion === 'tag' ? ' — check tag spelling!' : ''}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end space-x-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsRulesModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingRules}
+                onClick={async () => {
+                  const currentDraft = draftRules[activeRuleKey] || DEFAULT_TEAM_RULES[activeRuleKey];
+                  const hasBlankCustomRule = (currentDraft.customRules || []).some((r) => !String(r.value || '').trim());
+                  if (hasBlankCustomRule) {
+                    alert('Please enter a value (e.g. a tag name) for every custom rule, or remove blank rules.');
+                    return;
+                  }
+
+                  for (const r of currentDraft.customRules || []) {
+                    const rLabel = getCustomRuleShortLabel(r);
+                    if (r.max !== null && r.min > r.max) {
+                      alert(`Invalid rule for "${rLabel}": Min (${r.min}) cannot be greater than Max (${r.max}).`);
+                      return;
+                    }
+                    if (currentDraft.maxPlayers !== null && r.min > currentDraft.maxPlayers) {
+                      alert(`Invalid rule for "${rLabel}": Min (${r.min}) cannot exceed Max Players (${currentDraft.maxPlayers}).`);
+                      return;
+                    }
+                  }
+
+                  const configured =
+                    currentDraft.targetTeams !== null ||
+                    currentDraft.maxPlayers !== null ||
+                    (currentDraft.customRules?.length ?? 0) > 0;
+
+                  if (!configured && activeTeams.length > 0) {
+                    const ok = window.confirm(
+                      `⚠️ You already have ${activeTeams.length} team(s) in this category. Clearing all rules will lock creating new teams or assigning players until rules are set again.\n\nSave anyway?`
+                    );
+                    if (!ok) return;
+                  }
+
+                  if (configured && activeTeams.length > 0) {
+                    const violating = activeTeams
+                      .map((t) => ({ name: t.name, issues: getTeamComplianceIssues(t, currentDraft) }))
+                      .filter((x) => x.issues.length > 0);
+                    if (violating.length > 0) {
+                      const summary = violating.map((v) => `• ${v.name}: ${v.issues.join(', ')}`).join('\n');
+                      const ok = window.confirm(
+                        `⚠️ ${violating.length} existing team(s) do not meet the new rules (existing players won't be removed):\n\n${summary}\n\nSave these rules anyway?`
+                      );
+                      if (!ok) return;
+                    }
+                  }
+
+                  setIsSavingRules(true);
+                  const prepared: TeamRulesMap = {
+                    ...teamRules,
+                    [activeRuleKey]: { ...currentDraft, isConfigured: configured },
+                  };
+                  const saved = await saveTeamRulesToDb(prepared);
+                  setIsSavingRules(false);
+                  if (saved) {
+                    setTeamRules(saved);
+                    setIsRulesModalOpen(false);
+                    setSaveSuccessMsg('Team composition rules saved');
+                    setTimeout(() => setSaveSuccessMsg((prev) => (prev === 'Team composition rules saved' ? null : prev)), 2500);
+                  } else {
+                    alert('Failed to save team rules. Please check your connection or permissions.');
+                  }
+                }}
+                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-extrabold text-xs shadow-md cursor-pointer disabled:opacity-50"
+              >
+                {isSavingRules ? 'Saving...' : 'Save Rules'}
+              </button>
+            </div>
           </div>
         </div>
       )}

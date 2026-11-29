@@ -16,6 +16,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { aggregateCentresCount } from '@/lib/centreUtils';
+import { fetchCricketTeamsFromDb } from '@/lib/cricketApi';
+import { computeTeamJerseyReport, JERSEY_SIZES } from '@/lib/teamJerseyUtils';
+import type { CricketTeam } from '@/types/cricket';
 import type { MasterFilterPreset } from './AdminRegistrationsTab';
 
 interface AdminDashboardTabProps {
@@ -27,6 +30,19 @@ interface AdminDashboardTabProps {
 
 export function AdminDashboardTab({ stats, registrations, loading, onNavigateToRegistrations }: AdminDashboardTabProps) {
   const [copiedJerseySummary, setCopiedJerseySummary] = React.useState(false);
+  const [jerseyViewMode, setJerseyViewMode] = React.useState<'size' | 'team'>('size');
+  const [teams, setTeams] = React.useState<CricketTeam[]>([]);
+
+  React.useEffect(() => {
+    fetchCricketTeamsFromDb().then((res) => {
+      if (Array.isArray(res)) setTeams(res);
+    });
+  }, []);
+
+  const teamJerseyReport = React.useMemo(
+    () => computeTeamJerseyReport(teams, registrations || []),
+    [teams, registrations]
+  );
 
   const { totalRegistrations, activeRegistrations, payment, financials, accommodationCount, sportsCount, tshirtSizes, centresCount } = stats || {};
 
@@ -441,12 +457,38 @@ export function AdminDashboardTab({ stats, registrations, loading, onNavigateToR
               <Shirt className="w-5 h-5 text-orange-600" />
               <h3 className="font-extrabold text-base text-slate-900">Jersey Size Inventory</h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/80">
+                <button
+                  type="button"
+                  onClick={() => setJerseyViewMode('size')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    jerseyViewMode === 'size' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  By Size
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJerseyViewMode('team')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    jerseyViewMode === 'team' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  By Team ({teamJerseyReport.teamBreakdowns.length})
+                </button>
+              </div>
               <span
                 className="px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200/80 text-orange-700 text-xs font-extrabold font-mono"
-                title={extraTshirtsCount > 0 ? `Includes ${extraTshirtsCount} extra T-shirt${extraTshirtsCount > 1 ? 's' : ''}` : undefined}
+                title={
+                  teamJerseyReport.crossTeamExtraKits > 0
+                    ? `${totalJerseys} from registration form + ${teamJerseyReport.crossTeamExtraKits} cross-team extra kits`
+                    : extraTshirtsCount > 0
+                    ? `Includes ${extraTshirtsCount} extra T-shirt${extraTshirtsCount > 1 ? 's' : ''}`
+                    : undefined
+                }
               >
-                {totalJerseys} Jerseys
+                {jerseyViewMode === 'team' ? `${teamJerseyReport.totalJerseysToOrder} Total Kits` : `${totalJerseys} Jerseys`}
               </span>
               <button
                 type="button"
@@ -469,35 +511,121 @@ export function AdminDashboardTab({ stats, registrations, loading, onNavigateToR
             </div>
           </div>
 
-          <div className="space-y-1.5 pt-1">
-            {jerseyInventory.map(({ size, qty }) => {
-              const sharePercent = totalJerseys > 0 ? Math.round((qty / totalJerseys) * 100) : 0;
-              const barWidth = qty > 0 ? Math.max(4, Math.round((qty / maxJerseyQty) * 100)) : 0;
-              return (
-                <button
-                  type="button"
-                  key={size}
-                  onClick={() => onNavigateToRegistrations?.({ jersey: size })}
-                  title={`View ${size} jersey participants in Master Registrations`}
-                  className={`w-full text-left px-2 py-1.5 -mx-2 rounded-xl space-y-1 hover:bg-orange-50/70 transition-colors cursor-pointer group ${qty === 0 ? 'opacity-45' : ''
-                    }`}
-                >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-slate-700 group-hover:text-orange-700 font-mono transition-colors">{size}</span>
-                    <span className="text-slate-900 font-mono">
-                      {qty} <span className="text-slate-400 font-normal">({sharePercent}%)</span>
-                    </span>
+          {jerseyViewMode === 'size' ? (
+            <div className="space-y-1.5 pt-1">
+              {jerseyInventory.map(({ size, qty }) => {
+                const sharePercent = totalJerseys > 0 ? Math.round((qty / totalJerseys) * 100) : 0;
+                const barWidth = qty > 0 ? Math.max(4, Math.round((qty / maxJerseyQty) * 100)) : 0;
+                return (
+                  <button
+                    type="button"
+                    key={size}
+                    onClick={() => onNavigateToRegistrations?.({ jersey: size })}
+                    title={`View ${size} jersey participants in Master Registrations`}
+                    className={`w-full text-left px-2 py-1.5 -mx-2 rounded-xl space-y-1 hover:bg-orange-50/70 transition-colors cursor-pointer group ${qty === 0 ? 'opacity-45' : ''
+                      }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-slate-700 group-hover:text-orange-700 font-mono transition-colors">{size}</span>
+                      <span className="text-slate-900 font-mono">
+                        {qty} <span className="text-slate-400 font-normal">({sharePercent}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-orange-500 to-amber-500 rounded-full transition-all duration-500"
+                        style={{ width: `${barWidth}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-3 pt-1">
+              {/* Reconciliation Summary Strip */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">Form Jerseys</div>
+                  <div className="text-sm font-black text-slate-900 font-mono">{teamJerseyReport.formJerseys}</div>
+                </div>
+                <div className="p-2 rounded-xl bg-violet-50 border border-violet-200/80">
+                  <div className="text-[10px] font-bold text-violet-600 uppercase">+Cross-Team Kits</div>
+                  <div className="text-sm font-black text-violet-800 font-mono">+{teamJerseyReport.crossTeamExtraKits}</div>
+                </div>
+                <div className="p-2 rounded-xl bg-orange-50 border border-orange-200/80">
+                  <div className="text-[10px] font-bold text-orange-600 uppercase">Total to Order</div>
+                  <div className="text-sm font-black text-orange-900 font-mono">{teamJerseyReport.totalJerseysToOrder}</div>
+                </div>
+              </div>
+
+              {/* Team-by-Team Breakdown */}
+              <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+                {teamJerseyReport.teamBreakdowns.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6 font-medium">
+                    No teams created in Team Maker yet.
+                  </p>
+                ) : (
+                  teamJerseyReport.teamBreakdowns.map((b) => {
+                    const sizePills = JERSEY_SIZES.filter((s) => (b.sizeCounts[s] || 0) > 0);
+                    return (
+                      <div key={b.team.id} className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center space-x-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: b.team.colorCode || '#D97706' }}
+                            />
+                            <span className="text-xs font-extrabold text-slate-900 truncate">{b.team.name}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[9px] font-bold text-slate-500 shrink-0">
+                              {b.categoryLabel}
+                            </span>
+                          </div>
+                          <div className="flex items-center space-x-1.5 shrink-0">
+                            {b.crossTeamCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-[9px] font-extrabold text-violet-700">
+                                +{b.crossTeamCount} Cross-Team
+                              </span>
+                            )}
+                            <span className="text-xs font-black text-slate-900 font-mono">{b.totalKits} Kits</span>
+                          </div>
+                        </div>
+                        {sizePills.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {sizePills.map((s) => (
+                              <span
+                                key={s}
+                                className="px-1.5 py-0.5 rounded bg-white border border-slate-200/80 text-[10px] font-mono font-bold text-slate-700"
+                              >
+                                {s}: {b.sizeCounts[s]}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+
+                {(teamJerseyReport.unassignedPlayerJerseys > 0 || teamJerseyReport.spectatorJerseys > 0 || teamJerseyReport.personalExtras > 0 || teamJerseyReport.pendingPaymentJerseys > 0) && (
+                  <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80 text-[11px] font-bold text-amber-900 flex flex-wrap gap-x-4 gap-y-1">
+                    {teamJerseyReport.unassignedPlayerJerseys > 0 && (
+                      <span>Unassigned Players: {teamJerseyReport.unassignedPlayerJerseys}</span>
+                    )}
+                    {teamJerseyReport.personalExtras > 0 && (
+                      <span>Personal Extras: {teamJerseyReport.personalExtras}</span>
+                    )}
+                    {teamJerseyReport.spectatorJerseys > 0 && (
+                      <span>Spectator T-Shirts: {teamJerseyReport.spectatorJerseys}</span>
+                    )}
+                    {teamJerseyReport.pendingPaymentJerseys > 0 && (
+                      <span className="text-rose-700">Pending Payment (Unverified): {teamJerseyReport.pendingPaymentJerseys}</span>
+                    )}
                   </div>
-                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-orange-500 to-amber-500 rounded-full transition-all duration-500"
-                      style={{ width: `${barWidth}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
       </div>

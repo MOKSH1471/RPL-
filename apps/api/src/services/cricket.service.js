@@ -1,18 +1,36 @@
 import pool, { RPL_DB } from '../config/db.js';
 
 /**
- * Fetch all cricket teams with squads
+ * Fetch all teams with squads (optionally filtered by sportId / league)
  */
-export async function getAllTeams() {
-  const [rows] = await pool.query(`SELECT * FROM rpl_cricket_teams ORDER BY name ASC`);
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    shortName: r.short_name,
-    logoUrl: r.logo_url,
-    colorCode: r.color_code,
-    players: typeof r.players === 'string' ? JSON.parse(r.players) : (r.players || []),
-  }));
+export async function getAllTeams({ sportId, league } = {}) {
+  const conditions = [];
+  const params = [];
+
+  if (sportId) {
+    conditions.push('sport_id = ?');
+    params.push(sportId);
+  }
+  if (league !== undefined && league !== null && league !== '') {
+    conditions.push('league = ?');
+    params.push(league);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [rows] = await pool.query(`SELECT * FROM rpl_cricket_teams ${whereClause} ORDER BY name ASC`, params);
+  return rows.map((r) => {
+    const resolvedSportId = r.sport_id || 'cricket';
+    return {
+      id: r.id,
+      name: r.name,
+      shortName: r.short_name,
+      logoUrl: r.logo_url,
+      colorCode: r.color_code,
+      sportId: resolvedSportId,
+      league: r.league ?? (resolvedSportId === 'cricket' ? 'main' : null),
+      players: typeof r.players === 'string' ? JSON.parse(r.players) : (r.players || []),
+    };
+  });
 }
 
 /**
@@ -24,21 +42,25 @@ export async function createTeam(team) {
   const shortName = team.shortName || team.name?.substring(0, 3).toUpperCase() || 'NEW';
   const logoUrl = team.logoUrl || null;
   const colorCode = team.colorCode || '#F59E0B';
+  const sportId = team.sportId || 'cricket';
+  const league = team.league !== undefined ? team.league : (sportId === 'cricket' ? 'main' : null);
   const players = JSON.stringify(team.players || []);
 
   await pool.query(
-    `INSERT INTO rpl_cricket_teams (id, name, short_name, logo_url, color_code, players)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO rpl_cricket_teams (id, name, short_name, logo_url, color_code, sport_id, league, players)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE 
        name = VALUES(name),
        short_name = VALUES(short_name),
        logo_url = VALUES(logo_url),
        color_code = VALUES(color_code),
+       sport_id = VALUES(sport_id),
+       league = VALUES(league),
        players = VALUES(players)`,
-    [id, name, shortName, logoUrl, colorCode, players]
+    [id, name, shortName, logoUrl, colorCode, sportId, league, players]
   );
 
-  return { id, name, shortName, logoUrl, colorCode, players: team.players || [] };
+  return { id, name, shortName, logoUrl, colorCode, sportId, league, players: team.players || [] };
 }
 
 /**
@@ -49,6 +71,8 @@ export async function updateTeam(id, team) {
   const shortName = team.shortName;
   const logoUrl = team.logoUrl;
   const colorCode = team.colorCode;
+  const sportId = team.sportId;
+  const league = team.league;
   const players = JSON.stringify(team.players || []);
 
   await pool.query(
@@ -57,18 +81,34 @@ export async function updateTeam(id, team) {
          short_name = COALESCE(?, short_name),
          logo_url = COALESCE(?, logo_url),
          color_code = COALESCE(?, color_code),
+         sport_id = COALESCE(?, sport_id),
+         league = COALESCE(?, league),
          players = ?
      WHERE id = ?`,
-    [name, shortName, logoUrl, colorCode, players, id]
+    [name, shortName, logoUrl, colorCode, sportId, league, players, id]
   );
 
   return { id, ...team };
 }
 
 /**
- * Delete a team
+ * Delete a team (blocks if referenced by matches unless force=true)
  */
-export async function deleteTeam(id) {
+export async function deleteTeam(id, { force = false } = {}) {
+  if (!force) {
+    const [matches] = await pool.query(
+      `SELECT id, match_number, stage FROM rpl_cricket_matches WHERE team_a_id = ? OR team_b_id = ?`,
+      [id, id]
+    );
+    if (matches.length > 0) {
+      const err = new Error(
+        `Cannot delete team: it is referenced in ${matches.length} scheduled/live match(es) (e.g. Match #${matches[0].match_number}). Delete or update those matches first.`
+      );
+      err.status = 409;
+      err.code = 'TEAM_HAS_MATCHES';
+      throw err;
+    }
+  }
   await pool.query(`DELETE FROM rpl_cricket_teams WHERE id = ?`, [id]);
   return { success: true, id };
 }
@@ -204,4 +244,66 @@ export async function updateMatch(id, m) {
 export async function deleteMatch(id) {
   await pool.query(`DELETE FROM rpl_cricket_matches WHERE id = ?`, [id]);
   return { success: true, deletedId: id };
+}
+
+export const DEFAULT_TEAM_RULES = {
+  'cricket:main': {
+    isConfigured: false,
+    targetTeams: 15,
+    maxPlayers: 9,
+    enforcement: 'warn',
+    customRules: [
+      { id: 'default-main-female', criterion: 'gender', value: 'female', min: 1, max: 1, enforcement: 'warn' },
+    ],
+  },
+  'cricket:womens': { isConfigured: false, targetTeams: 6, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  'cricket:kaccha-pakka': { isConfigured: false, targetTeams: 2, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  football: { isConfigured: false, targetTeams: 4, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  table_tennis: { isConfigured: false, targetTeams: null, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  carrom: { isConfigured: false, targetTeams: null, maxPlayers: null, enforcement: 'warn', customRules: [] },
+};
+
+function mergeTeamRules(raw) {
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+  const merged = {};
+  for (const [key, def] of Object.entries(DEFAULT_TEAM_RULES)) {
+    const incoming = parsed[key] || {};
+    merged[key] = {
+      ...def,
+      ...incoming,
+      customRules: Array.isArray(incoming.customRules) ? incoming.customRules : (def.customRules || []),
+    };
+  }
+  return merged;
+}
+
+/**
+ * Fetch admin-configurable team composition rules from rpl_registration_settings
+ */
+export async function getTeamCompositionRules() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'team_composition_rules' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value) {
+      return mergeTeamRules(rows[0].setting_value);
+    }
+  } catch (err) {
+    console.warn('⚠️ [TEAM RULES] Failed to read from rpl_registration_settings, using defaults:', err.message);
+  }
+  return mergeTeamRules({});
+}
+
+/**
+ * Save admin-configurable team composition rules to rpl_registration_settings
+ */
+export async function saveTeamCompositionRules(rules) {
+  const merged = mergeTeamRules(rules);
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('team_composition_rules', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [JSON.stringify(merged)]
+  );
+  return merged;
 }

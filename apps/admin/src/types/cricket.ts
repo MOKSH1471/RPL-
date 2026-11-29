@@ -21,7 +21,35 @@ export interface CricketPlayer {
   centre?: string;
   sportId?: string;
   paymentStatus?: string;
+  gender?: string;
+  tags?: string[];
 }
+
+export type CricketLeague = 'main' | 'womens' | 'kaccha-pakka';
+
+export type RuleEnforcementMode = 'warn' | 'strict';
+
+export type CustomRuleCriterion = 'experience' | 'tag' | 'gender' | 'role' | 'league_origin';
+
+export interface CustomCompositionRule {
+  id: string;
+  label?: string;
+  criterion: CustomRuleCriterion;
+  value: string;
+  min: number;
+  max: number | null;
+  enforcement?: RuleEnforcementMode;
+}
+
+export interface TeamCompositionRule {
+  isConfigured?: boolean;
+  targetTeams: number | null;
+  maxPlayers: number | null;
+  enforcement: RuleEnforcementMode;
+  customRules?: CustomCompositionRule[];
+}
+
+export type TeamRulesMap = Record<string, TeamCompositionRule>;
 
 export interface CricketTeam {
   id: string;
@@ -29,6 +57,8 @@ export interface CricketTeam {
   shortName: string;
   colorCode: string;
   logoUrl?: string;
+  sportId?: string;
+  league?: CricketLeague | string | null;
   players: CricketPlayer[];
 }
 

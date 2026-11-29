@@ -39,12 +39,23 @@ export const MatchHub: React.FC<MatchHubProps> = ({
   onDeleteMatch,
 }) => {
   const [matchToDelete, setMatchToDelete] = useState<CricketMatch | null>(null);
+  const [leagueFilter, setLeagueFilter] = useState<'all' | 'main' | 'womens' | 'kaccha-pakka'>('all');
 
   useEscapeKey(Boolean(matchToDelete), () => setMatchToDelete(null));
 
-  const liveCount = matches.filter((m) => m.status === 'live').length;
-  const completedCount = matches.filter((m) => m.status === 'completed').length;
-  const upcomingCount = matches.filter((m) => m.status === 'upcoming').length;
+  const getMatchLeague = (m: CricketMatch) => m.teamA?.league || m.teamB?.league || 'main';
+  const formatLeagueLabel = (league: string) => {
+    if (league === 'womens') return "Women's";
+    if (league === 'kaccha-pakka') return 'Kaccha-Pakka';
+    return 'Main';
+  };
+
+  const filteredMatches =
+    leagueFilter === 'all' ? matches : matches.filter((m) => getMatchLeague(m) === leagueFilter);
+
+  const liveCount = filteredMatches.filter((m) => m.status === 'live').length;
+  const completedCount = filteredMatches.filter((m) => m.status === 'completed').length;
+  const upcomingCount = filteredMatches.filter((m) => m.status === 'upcoming').length;
 
   return (
     <div className="space-y-6 text-slate-900 font-sans">
@@ -144,8 +155,36 @@ export const MatchHub: React.FC<MatchHubProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {matches.map((match) => {
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200/80 p-1.5 rounded-2xl shadow-2xs">
+                {[
+                  { id: 'all' as const, label: 'All Leagues' },
+                  { id: 'main' as const, label: 'Main Cricket' },
+                  { id: 'womens' as const, label: "Women's" },
+                  { id: 'kaccha-pakka' as const, label: 'Kaccha-Pakka' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLeagueFilter(opt.id)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      leagueFilter === opt.id
+                        ? 'bg-slate-900 text-amber-300 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs font-bold text-slate-400">
+                Showing {filteredMatches.length} of {matches.length} matches
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {filteredMatches.map((match) => {
               const currentInnings =
                 match.currentInningsNumber === 1
                   ? match.innings1
@@ -171,13 +210,24 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                   <div className="space-y-4">
                     {/* Header Strip */}
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100 text-xs text-slate-500">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                         <span className="font-extrabold text-slate-900">Match #{match.matchNumber}</span>
                         <span>•</span>
                         <span>{match.stage}</span>
                         <span>•</span>
                         <span className="font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
                           {match.oversPerSide} Ov
+                        </span>
+                        <span
+                          className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                            getMatchLeague(match) === 'womens'
+                              ? 'bg-pink-50 text-pink-700 border border-pink-200'
+                              : getMatchLeague(match) === 'kaccha-pakka'
+                              ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {formatLeagueLabel(getMatchLeague(match))}
                         </span>
                       </div>
 
@@ -373,6 +423,7 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                 </div>
               );
             })}
+            </div>
           </div>
         )}
       </div>

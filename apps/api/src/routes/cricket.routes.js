@@ -9,15 +9,18 @@ import {
   createMatch,
   updateMatch,
   deleteMatch,
+  getTeamCompositionRules,
+  saveTeamCompositionRules,
 } from '../services/cricket.service.js';
 import { verifyAuth, requireAnyPermission, requireSuperAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
-// GET all cricket teams with squads (Public for match cards & standings)
+// GET all teams with squads (Public for match cards & standings)
 router.get('/cricket/teams', async (req, res, next) => {
   try {
-    const teams = await getAllTeams();
+    const { sportId, league } = req.query;
+    const teams = await getAllTeams({ sportId, league });
     res.json(teams);
   } catch (error) {
     next(error);
@@ -47,9 +50,13 @@ router.put('/cricket/teams/:id', verifyAuth, requireAnyPermission(['teams']), as
 // DELETE a team (Protected)
 router.delete('/cricket/teams/:id', verifyAuth, requireAnyPermission(['teams']), async (req, res, next) => {
   try {
-    const result = await deleteTeam(req.params.id);
+    const force = req.query.force === 'true';
+    const result = await deleteTeam(req.params.id, { force });
     res.json(result);
   } catch (error) {
+    if (error.status === 409) {
+      return res.status(409).json({ error: error.message, code: error.code });
+    }
     next(error);
   }
 });
@@ -123,6 +130,26 @@ router.delete('/cricket/matches/:id', verifyAuth, requireSuperAdmin, async (req,
   try {
     const result = await deleteMatch(req.params.id);
     res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET team composition rules (Protected for admin team maker)
+router.get('/cricket/team-rules', verifyAuth, requireAnyPermission(['teams']), async (req, res, next) => {
+  try {
+    const rules = await getTeamCompositionRules();
+    res.json(rules);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT update team composition rules (Anyone with teams permission)
+router.put('/cricket/team-rules', verifyAuth, requireAnyPermission(['teams']), async (req, res, next) => {
+  try {
+    const rules = await saveTeamCompositionRules(req.body);
+    res.json(rules);
   } catch (error) {
     next(error);
   }

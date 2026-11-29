@@ -14,6 +14,7 @@ import {
 import {
   exportMasterRegistrations,
   exportJerseyVendorSheet,
+  exportTeamWiseJerseySheet,
   exportSportSquadSheet,
   exportAccommodationGateList,
   exportTransactionsLedger,
@@ -100,14 +101,24 @@ export function AdminExportTab({ registrations, accommodationList }: AdminExport
               Clean sheet for uniform printers containing Player Name, Custom Name on Jersey Back, Preferred Number, and T-shirt Size.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => exportJerseyVendorSheet(registrations)}
-            className="w-full py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-sm active:scale-98"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download Jersey Order Sheet</span>
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => exportJerseyVendorSheet(registrations)}
+              className="w-full py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-sm active:scale-98 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Player-Wise Jersey Sheet</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportTeamWiseJerseySheet(registrations)}
+              className="w-full py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-sm active:scale-98 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Team-Wise Jersey Sheet</span>
+            </button>
+          </div>
         </div>
 
         {/* 3. Cricket Auction List */}
