@@ -42,6 +42,7 @@ export function getDriveDirectImageUrl(url?: string): string {
 // 1. Export Master Registrations Sheet (Includes full historical active & archived records)
 export function exportMasterRegistrations(registrations: any[]) {
   const headers = [
+    'Sr No',
     'Registration ID',
     'Record Status',
     'Participant Type',
@@ -76,7 +77,7 @@ export function exportMasterRegistrations(registrations: any[]) {
     'Archived At',
   ];
 
-  const rows = registrations.map((r) => {
+  const rows = registrations.map((r, idx) => {
     const gen = r.general_details || {};
     const sports = Array.isArray(gen.selectedSports) ? gen.selectedSports.join(', ') : '';
     const isArchived = Boolean(r.is_archived || gen.isArchived);
@@ -102,6 +103,7 @@ export function exportMasterRegistrations(registrations: any[]) {
         : (gen.nostalgiaSport || gen.nostalgia_sport || '-'));
 
     return [
+      idx + 1,
       escapeCSV(r.id),
       escapeCSV(isArchived ? 'ARCHIVED' : 'ACTIVE'),
       escapeCSV(participantType),
@@ -384,6 +386,7 @@ export function exportAccommodationGateList(accommodationList: any[]) {
 // 5. Export Razorpay Transactions & Financial Audit Ledger
 export function exportTransactionsLedger(transactions: any[]) {
   const headers = [
+    'Sr No',
     'Transaction ID',
     'Razorpay Order ID',
     'Payment ID / UPI Ref',
@@ -398,7 +401,8 @@ export function exportTransactionsLedger(transactions: any[]) {
     'Updated At',
   ];
 
-  const rows = transactions.map((t) => [
+  const rows = transactions.map((t, idx) => [
+    idx + 1,
     t.id,
     escapeCSV(t.razorpay_order_id),
     escapeCSV(t.upi_ref),
@@ -483,6 +487,7 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
   const report = computeTeamJerseyReport(teams, registrations);
 
   const headers = [
+    'Sr No',
     'Team Name',
     'Category / League',
     'Player Full Name',
@@ -496,13 +501,16 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
   ];
 
   const rows: string[] = [];
+  let srNo = 0;
   report.teamBreakdowns.forEach((b) => {
     if (b.players.length === 0) {
-      rows.push([escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-', '-'].join(','));
+      rows.push(['-', escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-', '-'].join(','));
       return;
     }
     b.players.forEach((d) => {
+      srNo += 1;
       rows.push([
+        srNo,
         escapeCSV(b.team.name),
         escapeCSV(b.categoryLabel),
         escapeCSV(d.player.name),

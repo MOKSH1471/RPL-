@@ -832,6 +832,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     }
 
     const headers = [
+      'Sr No',
       'Team Name',
       'Team Short Code',
       'Sport',
@@ -848,6 +849,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       'Cross-Team (+Kit)',
     ];
     const rows: string[][] = [];
+    let srNo = 0;
 
     activeTeams.forEach((team) => {
       const sportLabel = team.sportId || selectedSport;
@@ -858,15 +860,17 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       );
 
       if (team.players.length === 0) {
-        rows.push([team.name, team.shortName, sportLabel, leagueLabel, '(No Players Assigned)', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
+        rows.push(['-', team.name, team.shortName, sportLabel, leagueLabel, '(No Players Assigned)', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
       } else {
         team.players.forEach((player) => {
+          srNo += 1;
           let cap = 'Player';
           if (player.isCaptain) cap = 'Captain (C)';
           else if (player.isViceCaptain) cap = 'Vice-Captain (VC)';
           const jd = detailMap.get(player.registrationId || player.id);
 
           rows.push([
+            String(srNo),
             team.name,
             team.shortName,
             sportLabel,

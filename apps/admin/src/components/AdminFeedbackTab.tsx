@@ -398,8 +398,9 @@ export function AdminFeedbackTab() {
         const pendingItems = nrRes?.data || nonRespondents;
         if (pendingItems.length === 0) return;
 
-        const nrHeaders = ['Player ID', 'Participant Name', 'Registered Mobile', 'Sport', 'Registered On'];
-        const nrRows = pendingItems.map((p) => [
+        const nrHeaders = ['Sr No', 'Player ID', 'Participant Name', 'Registered Mobile', 'Sport', 'Registered On'];
+        const nrRows = pendingItems.map((p, idx) => [
+          sanitizeCsvCell(idx + 1),
           sanitizeCsvCell(p.id),
           sanitizeCsvCell(p.full_name || ''),
           sanitizeCsvCell(p.mobile || ''),
@@ -429,6 +430,7 @@ export function AdminFeedbackTab() {
       if (exportItems.length === 0) return;
 
       const headers = [
+        'Sr No',
         'Submission ID',
         'Form Type',
         'Date & Time',
@@ -478,7 +480,7 @@ export function AdminFeedbackTab() {
         'Personal WOW Moment',
       ];
 
-      const rows = exportItems.map((f) => {
+      const rows = exportItems.map((f, idx) => {
         const r = f.ratings || {};
         const meta = f.metadata || {};
         const t = r.tournament || {};
@@ -507,6 +509,7 @@ export function AdminFeedbackTab() {
         const teamNote = parts[1] || '';
 
         return [
+          sanitizeCsvCell(idx + 1),
           sanitizeCsvCell(f.id),
           sanitizeCsvCell(f.form_type === 'rpl_event' ? 'Season 9 Main Event' : 'Auction Day'),
           sanitizeCsvCell(formatDateTimeIST(f.created_at)),
