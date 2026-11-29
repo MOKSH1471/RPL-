@@ -44,30 +44,48 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
   nextMatchNumber = 1,
 }) => {
   const [currentStep, setCurrentStep] = useState<WizardStep>('details');
-  const [teams, setTeams] = useState<CricketTeam[]>(DEFAULT_TEAMS);
+  const [teams, setTeams] = useState<CricketTeam[]>([]);
 
   // Step 1: Match Details
   const [matchNumber, setMatchNumber] = useState<number>(nextMatchNumber);
   const [tournamentName, setTournamentName] = useState('RPL Season 9 Premier Cup');
   const [stage, setStage] = useState('League Match');
   const [venue, setVenue] = useState('RPL Main Stadium (Under Floodlights)');
-  const [oversInput, setOversInput] = useState<number>(10);
-  const [selectedTeamAId, setSelectedTeamAId] = useState<string>(DEFAULT_TEAMS[0].id);
-  const [selectedTeamBId, setSelectedTeamBId] = useState<string>(DEFAULT_TEAMS[1].id);
+  const [oversInput, setOversInput] = useState<number>(8);
+  const [selectedLeague, setSelectedLeague] = useState<'all' | 'main' | 'womens' | 'kaccha-pakka'>('main');
+  const [selectedTeamAId, setSelectedTeamAId] = useState<string>('');
+  const [selectedTeamBId, setSelectedTeamBId] = useState<string>('');
 
-  // Load teams from MySQL Database
+  const leagueFilteredTeams = React.useMemo(() => {
+    if (selectedLeague === 'all') return teams;
+    return teams.filter((t) => (t.league || 'main') === selectedLeague);
+  }, [teams, selectedLeague]);
+
+  const formatLeagueTag = (league?: string | null) => {
+    if (league === 'womens') return "Women's";
+    if (league === 'kaccha-pakka') return 'Kaccha-Pakka';
+    return 'Main';
+  };
+
+  // Load cricket teams from MySQL Database (excludes Football/TT/Carrom teams)
   React.useEffect(() => {
     fetchCricketTeamsFromDb().then((dbTeams) => {
-      if (dbTeams && dbTeams.length > 0) {
-        setTeams(dbTeams);
-        setSelectedTeamAId(dbTeams[0].id);
-        setSelectedTeamBId(dbTeams[1] ? dbTeams[1].id : dbTeams[0].id);
+      const cricketTeams = (dbTeams || []).filter((t) => !t.sportId || t.sportId === 'cricket');
+      setTeams(cricketTeams);
+      const initialPool = cricketTeams.filter((t) => (t.league || 'main') === 'main');
+      const pool = initialPool.length > 0 ? initialPool : cricketTeams;
+      if (pool.length > 0) {
+        setSelectedTeamAId(pool[0].id);
+        setSelectedTeamBId(pool[1] ? pool[1].id : pool[0].id);
+      } else {
+        setSelectedTeamAId('');
+        setSelectedTeamBId('');
       }
     });
   }, []);
 
   // Step 2: Toss
-  const [tossWinnerId, setTossWinnerId] = useState<string>(DEFAULT_TEAMS[0].id);
+  const [tossWinnerId, setTossWinnerId] = useState<string>('');
   const [tossDecision, setTossDecision] = useState<'bat' | 'bowl'>('bat');
   const [isFlippingCoin, setIsFlippingCoin] = useState(false);
   const [coinResultSide, setCoinResultSide] = useState<'heads' | 'tails' | null>(null);
@@ -84,8 +102,16 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
   }, []);
 
   // Step 3 & 4: Lineups and Openers
-  const teamA = teams.find((t) => t.id === selectedTeamAId) || teams[0];
-  const teamB = teams.find((t) => t.id === selectedTeamBId) || teams[1];
+  const emptyTeamPlaceholder: CricketTeam = {
+    id: '',
+    name: 'No Team Available',
+    shortName: '--',
+    colorCode: '#94A3B8',
+    players: [],
+  };
+  const teamA = teams.find((t) => t.id === selectedTeamAId) || leagueFilteredTeams[0] || emptyTeamPlaceholder;
+  const teamB = teams.find((t) => t.id === selectedTeamBId) || leagueFilteredTeams[1] || emptyTeamPlaceholder;
+  const canScheduleMatch = leagueFilteredTeams.length >= 2 && Boolean(teamA.id) && Boolean(teamB.id) && teamA.id !== teamB.id;
 
   // Batting and Bowling 1st determinations
   const isTeamABattingFirst =
@@ -211,8 +237,8 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       effectiveTossWinnerId && effectiveTossWinnerId === teamB.id && effectiveTossDecision === 'bat'
         ? teamB
         : effectiveTossWinnerId && effectiveTossWinnerId === teamA.id && effectiveTossDecision === 'bowl'
-        ? teamB
-        : teamA;
+          ? teamB
+          : teamA;
     const bowlTeam = batTeam.id === teamA.id ? teamB : teamA;
 
     const sPlayer = batTeam.players[0] || { id: 'p-1', name: `${batTeam.shortName} Batter 1`, role: 'Batter' as const };
@@ -318,8 +344,13 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
           <div className="flex items-center space-x-2 self-start sm:self-auto">
             <button
               type="button"
+              disabled={!canScheduleMatch}
               onClick={handleScheduleAsUpcomingAndExit}
-              className="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-300 font-black text-xs shadow-md transition-all flex items-center space-x-1.5 cursor-pointer"
+              className={`px-4 py-2 rounded-xl font-black text-xs shadow-md transition-all flex items-center space-x-1.5 ${
+                canScheduleMatch
+                  ? 'bg-slate-950 hover:bg-slate-900 text-amber-300 cursor-pointer'
+                  : 'bg-slate-900/40 text-slate-300 cursor-not-allowed'
+              }`}
             >
               <Calendar className="w-3.5 h-3.5 text-amber-400" />
               <span>Schedule & Exit</span>
@@ -348,23 +379,21 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
             return (
               <div
                 key={s.id}
-                className={`flex flex-col p-2.5 rounded-xl transition-all ${
-                  isCurrent
+                className={`flex flex-col p-2.5 rounded-xl transition-all ${isCurrent
                     ? 'bg-slate-950 text-white shadow-md'
                     : isCompleted
-                    ? 'bg-amber-600/20 text-slate-900 font-semibold'
-                    : 'bg-white/40 text-slate-800'
-                }`}
+                      ? 'bg-amber-600/20 text-slate-900 font-semibold'
+                      : 'bg-white/40 text-slate-800'
+                  }`}
               >
                 <div className="flex items-center space-x-1.5 text-xs font-black">
                   <span
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-                      isCurrent
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${isCurrent
                         ? 'bg-amber-400 text-slate-950'
                         : isCompleted
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-400 text-white'
-                    }`}
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-400 text-white'
+                      }`}
                   >
                     {isCompleted ? '✓' : s.num}
                   </span>
@@ -389,10 +418,47 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
               className="space-y-6 max-w-4xl mx-auto"
             >
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-                <h3 className="font-extrabold text-base text-slate-900 flex items-center space-x-2">
-                  <Swords className="w-5 h-5 text-amber-500" />
-                  <span>Select Competing Demo Teams</span>
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-extrabold text-base text-slate-900 flex items-center space-x-2">
+                    <Swords className="w-5 h-5 text-amber-500" />
+                    <span>Select Competing Teams</span>
+                  </h3>
+
+                  <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    {[
+                      { id: 'main' as const, label: 'Main Cricket' },
+                      { id: 'womens' as const, label: "Women's" },
+                      { id: 'kaccha-pakka' as const, label: 'Kaccha-Pakka' },
+                      { id: 'all' as const, label: 'All Leagues' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedLeague(opt.id);
+                          const nextPool =
+                            opt.id === 'all' ? teams : teams.filter((t) => (t.league || 'main') === opt.id);
+                          if (nextPool.length > 0) {
+                            setSelectedTeamAId(nextPool[0].id);
+                            setSelectedTeamBId(nextPool[1] ? nextPool[1].id : nextPool[0].id);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${selectedLeague === opt.id
+                            ? 'bg-slate-900 text-amber-300 shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {leagueFilteredTeams.length < 2 && (
+                  <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    Fewer than 2 teams exist in this league ({leagueFilteredTeams.length} found). Switch league or create teams in Team Maker.
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Team A */}
@@ -406,15 +472,15 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         const newId = e.target.value;
                         setSelectedTeamAId(newId);
                         if (newId === selectedTeamBId) {
-                          const other = teams.find((t) => t.id !== newId);
+                          const other = leagueFilteredTeams.find((t) => t.id !== newId);
                           if (other) setSelectedTeamBId(other.id);
                         }
                       }}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                     >
-                      {teams.map((team) => (
+                      {leagueFilteredTeams.map((team) => (
                         <option key={team.id} value={team.id}>
-                          {team.name} ({team.shortName})
+                          {team.name} ({team.shortName}) — {formatLeagueTag(team.league)}
                         </option>
                       ))}
                     </select>
@@ -441,15 +507,15 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         const newId = e.target.value;
                         setSelectedTeamBId(newId);
                         if (newId === selectedTeamAId) {
-                          const other = teams.find((t) => t.id !== newId);
+                          const other = leagueFilteredTeams.find((t) => t.id !== newId);
                           if (other) setSelectedTeamAId(other.id);
                         }
                       }}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     >
-                      {teams.map((team) => (
+                      {leagueFilteredTeams.map((team) => (
                         <option key={team.id} value={team.id} disabled={team.id === selectedTeamAId}>
-                          {team.name} ({team.shortName}) {team.id === selectedTeamAId ? '— (Selected as Team 1)' : ''}
+                          {team.name} ({team.shortName}) — {formatLeagueTag(team.league)} {team.id === selectedTeamAId ? '— (Selected as Team 1)' : ''}
                         </option>
                       ))}
                     </select>
@@ -487,10 +553,10 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                           max={50}
                           value={oversInput}
                           onChange={(e) => setOversInput(parseInt(e.target.value, 10) || 1)}
-                          className="w-full px-4 py-2.5 rounded-xl border-2 border-amber-400 font-mono font-black text-lg text-slate-900 bg-amber-50/20 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                          placeholder="e.g. 10"
+                          className="w-full pl-4 pr-16 py-2.5 rounded-xl border-2 border-amber-400 font-mono font-black text-lg text-slate-900 bg-amber-50/20 focus:outline-none focus:ring-2 focus:ring-amber-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          placeholder="e.g. 8"
                         />
-                        <span className="absolute right-3 top-3 text-xs font-bold text-slate-500 pointer-events-none">
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500 pointer-events-none">
                           Overs
                         </span>
                       </div>
@@ -502,13 +568,12 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                             key={num}
                             type="button"
                             onClick={() => setOversInput(num)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                              oversInput === num
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${oversInput === num
                                 ? 'bg-slate-900 text-amber-300 font-black shadow-xs'
                                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                            }`}
+                              }`}
                           >
-                            {num} Ov {num === 10 ? '(Standard)' : num === 20 ? '(T20)' : ''}
+                            {num} Ov {num === 8 ? '(Standard)' : num === 20 ? '(T20)' : ''}
                           </button>
                         ))}
                       </div>
@@ -518,7 +583,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
                         Match Number
@@ -542,18 +607,6 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
                       />
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
-                        Venue
-                      </label>
-                      <input
-                        type="text"
-                        value={venue}
-                        onChange={(e) => setVenue(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
-                      />
-                    </div>
                   </div>
                 </div>
               </div>
@@ -562,8 +615,13 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
               <div className="flex flex-col-reverse sm:flex-row justify-between items-center gap-3 pt-3">
                 <button
                   type="button"
+                  disabled={!canScheduleMatch}
                   onClick={handleScheduleAsUpcomingAndExit}
-                  className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center space-x-2 cursor-pointer border border-amber-400/30 active:scale-95"
+                  className={`w-full sm:w-auto px-5 py-3 rounded-2xl font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center space-x-2 border ${
+                    canScheduleMatch
+                      ? 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-400/30 cursor-pointer active:scale-95'
+                      : 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed'
+                  }`}
                   title="Schedule this match fixture as upcoming and exit to Match Hub without starting play"
                 >
                   <Calendar className="w-4 h-4 text-amber-400" />
@@ -572,12 +630,17 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
 
                 <button
                   type="button"
+                  disabled={!canScheduleMatch}
                   onClick={() => {
                     // Default toss winner to teamA
-                    setTossWinnerId(selectedTeamAId);
+                    setTossWinnerId(teamA.id);
                     setCurrentStep('toss');
                   }}
-                  className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-95"
+                  className={`w-full sm:w-auto px-6 py-3 rounded-2xl font-black text-sm shadow-md transition-all flex items-center justify-center space-x-2 ${
+                    canScheduleMatch
+                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 hover:shadow-lg cursor-pointer active:scale-95'
+                      : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
                 >
                   <span>Proceed to Toss & Decision</span>
                   <ArrowRight className="w-4 h-4" />
@@ -613,11 +676,10 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                     type="button"
                     onClick={handleFlipCoin}
                     disabled={isFlippingCoin}
-                    className={`px-5 py-2.5 rounded-full font-black text-xs transition-all shadow-md inline-flex items-center space-x-2 cursor-pointer ${
-                      isFlippingCoin
+                    className={`px-5 py-2.5 rounded-full font-black text-xs transition-all shadow-md inline-flex items-center space-x-2 cursor-pointer ${isFlippingCoin
                         ? 'bg-amber-300 text-slate-900 animate-pulse'
                         : 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 hover:brightness-105'
-                    }`}
+                      }`}
                   >
                     <Coins className={`w-4 h-4 ${isFlippingCoin ? 'animate-spin' : ''}`} />
                     <span>{isFlippingCoin ? 'Spinning Gold Coin…' : 'Flip Coin (Random)'}</span>
@@ -635,11 +697,10 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setTossWinnerId(teamA.id)}
-                    className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer relative ${
-                      tossWinnerId === teamA.id
+                    className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer relative ${tossWinnerId === teamA.id
                         ? 'border-amber-500 bg-amber-50 shadow-md ring-2 ring-amber-400/40'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     {tossWinnerId === teamA.id && (
                       <span className="absolute top-3 right-3 text-amber-600 font-bold text-xs flex items-center space-x-1">
@@ -665,11 +726,10 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setTossWinnerId(teamB.id)}
-                    className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer relative ${
-                      tossWinnerId === teamB.id
+                    className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer relative ${tossWinnerId === teamB.id
                         ? 'border-amber-500 bg-amber-50 shadow-md ring-2 ring-amber-400/40'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     {tossWinnerId === teamB.id && (
                       <span className="absolute top-3 right-3 text-amber-600 font-bold text-xs flex items-center space-x-1">
@@ -703,11 +763,10 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setTossDecision('bat')}
-                    className={`p-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      tossDecision === 'bat'
+                    className={`p-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${tossDecision === 'bat'
                         ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-md ring-2 ring-amber-400/40'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <span className="text-2xl">🏏</span>
                     <span>BAT FIRST</span>
@@ -717,11 +776,10 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setTossDecision('bowl')}
-                    className={`p-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      tossDecision === 'bowl'
+                    className={`p-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${tossDecision === 'bowl'
                         ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-md ring-2 ring-amber-400/40'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <span className="text-2xl">🎳</span>
                     <span>BOWL FIRST</span>

@@ -474,3 +474,71 @@ export function exportKitDistributionSheet(registrations: any[]) {
   downloadCSV(csvContent, `RPL9_Kit_Distribution_Checklist_${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
+// 7. Export Team-Wise Jersey Production Sheet (1 kit per team + Cross-Team flag + Team Size Summary)
+export async function exportTeamWiseJerseySheet(registrations: any[]) {
+  const { fetchCricketTeamsFromDb } = await import('@/lib/cricketApi');
+  const { computeTeamJerseyReport, JERSEY_SIZES } = await import('@/lib/teamJerseyUtils');
+
+  const teams = await fetchCricketTeamsFromDb();
+  const report = computeTeamJerseyReport(teams, registrations);
+
+  const headers = [
+    'Team Name',
+    'Category / League',
+    'Player Full Name',
+    'Mobile',
+    'Centre',
+    'Jersey Size',
+    'Custom Name on Back',
+    'Jersey Number',
+    'Personal Extra T-Shirt',
+    'Cross-Team (+Kit)',
+  ];
+
+  const rows: string[] = [];
+  report.teamBreakdowns.forEach((b) => {
+    if (b.players.length === 0) {
+      rows.push([escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-', '-'].join(','));
+      return;
+    }
+    b.players.forEach((d) => {
+      rows.push([
+        escapeCSV(b.team.name),
+        escapeCSV(b.categoryLabel),
+        escapeCSV(d.player.name),
+        escapeCSV(d.player.mobile || '-'),
+        escapeCSV(d.player.centre || '-'),
+        escapeCSV(d.size),
+        escapeCSV(d.customJerseyName),
+        escapeCSV(d.preferredJerseyNumber),
+        escapeCSV(d.hasExtraTshirt ? 'YES (+1 Personal)' : 'NO'),
+        escapeCSV(d.otherTeams.length > 0 ? `YES (Also in: ${d.otherTeams.join(', ')})` : 'NO'),
+      ].join(','));
+    });
+  });
+
+  // Append Team Size Summary block
+  rows.push('');
+  rows.push(['--- TEAM JERSEY SUMMARY ---', 'Category', 'Total Kits', 'Cross-Team Kits', ...JERSEY_SIZES].join(','));
+  report.teamBreakdowns.forEach((b) => {
+    rows.push([
+      escapeCSV(b.team.name),
+      escapeCSV(b.categoryLabel),
+      b.totalKits,
+      b.crossTeamCount,
+      ...JERSEY_SIZES.map((s) => b.sizeCounts[s] || 0),
+    ].join(','));
+  });
+  rows.push('');
+  rows.push(`Form Jerseys,${report.formJerseys}`);
+  rows.push(`Cross-Team Additional Kits,+${report.crossTeamExtraKits}`);
+  rows.push(`Personal Extra T-Shirts (included in Form),${report.personalExtras}`);
+  rows.push(`Unassigned Active Players,${report.unassignedPlayerJerseys}`);
+  rows.push(`Spectator T-Shirts,${report.spectatorJerseys}`);
+  rows.push(`Pending Payment Jerseys (included in Form),${report.pendingPaymentJerseys}`);
+  rows.push(`TOTAL JERSEYS TO ORDER,${report.totalJerseysToOrder}`);
+
+  const csvContent = [headers.join(','), ...rows].join('\n');
+  downloadCSV(csvContent, `RPL9_Team_Wise_Jersey_Order_${new Date().toISOString().slice(0, 10)}.csv`);
+}
+

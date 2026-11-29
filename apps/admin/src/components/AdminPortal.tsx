@@ -308,7 +308,6 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
             { id: 'exports' as const, label: '1-Click Exports', shortLabel: 'Exports', icon: <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />, visible: canViewExports },
             { id: 'teams' as const, label: 'Team Maker', shortLabel: 'Team Maker', icon: <Shield className="w-3.5 h-3.5 text-amber-500 shrink-0" />, visible: canViewTeams },
             { id: 'stats' as const, label: 'Cricket Stats (S6–S8)', shortLabel: 'Cricket Stats', icon: <BarChart3 className="w-3.5 h-3.5 text-amber-500 shrink-0" />, visible: canViewTeams || canViewRegistrations },
-            { id: 'feedback' as const, label: 'Feedback Center', shortLabel: 'Feedback', icon: <MessageSquareHeart className="w-3.5 h-3.5 text-amber-500 shrink-0" />, visible: canViewFeedback },
             {
               id: 'scorer' as const,
               label: 'Live Scorer',
@@ -317,6 +316,7 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
               isScorer: true,
               visible: canViewScorer,
             },
+            { id: 'feedback' as const, label: 'Feedback Center', shortLabel: 'Feedback', icon: <MessageSquareHeart className="w-3.5 h-3.5 text-amber-500 shrink-0" />, visible: canViewFeedback },
           ].filter((item) => item.visible);
 
           return (

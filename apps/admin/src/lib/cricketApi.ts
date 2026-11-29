@@ -1,4 +1,4 @@
-import { CricketMatch, CricketTeam } from '@/types/cricket';
+import { CricketMatch, CricketTeam, TeamRulesMap } from '@/types/cricket';
 import { getAuthHeaders } from './api';
 
 const isLocalhost =
@@ -49,23 +49,27 @@ export async function saveCricketTeamToDb(team: CricketTeam): Promise<CricketTea
 /**
  * Delete a cricket team from MySQL Database
  */
-export async function deleteCricketTeamFromDb(teamId: string): Promise<boolean> {
+export async function deleteCricketTeamFromDb(teamId: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const res = await fetch(`${API_BASE_URL}/cricket/teams/${teamId}`, {
       method: 'DELETE',
       headers: { ...getAuthHeaders() },
     });
-    return res.ok;
-  } catch (err) {
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return { ok: false, error: data.error || `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err: any) {
     console.error('⚠️ [CRICKET API] Error deleting team from database:', err);
-    return false;
+    return { ok: false, error: err?.message || 'Network error' };
   }
 }
 
 /**
  * Fetch all matches directly from MySQL Database
  */
-export async function fetchCricketMatchesFromDb(): Promise<CricketMatch[]> {
+export async function fetchCricketMatchesFromDb(): Promise<CricketMatch[] | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/cricket/matches`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -73,7 +77,7 @@ export async function fetchCricketMatchesFromDb(): Promise<CricketMatch[]> {
     return Array.isArray(data) ? data : [];
   } catch (err) {
     console.warn('⚠️ [CRICKET API] Backend matches API unreachable, falling back to local cache:', err);
-    return [];
+    return null;
   }
 }
 
@@ -167,5 +171,60 @@ export async function deleteMatchFromDb(matchId: string): Promise<boolean> {
   } catch (err) {
     console.warn('⚠️ [CRICKET API] Failed to delete match from DB:', err);
     return false;
+  }
+}
+
+export const DEFAULT_TEAM_RULES: TeamRulesMap = {
+  'cricket:main': {
+    isConfigured: false,
+    targetTeams: 15,
+    maxPlayers: 9,
+    enforcement: 'warn',
+    customRules: [
+      { id: 'default-main-female', criterion: 'gender', value: 'female', min: 1, max: 1, enforcement: 'warn' },
+    ],
+  },
+  'cricket:womens': { isConfigured: false, targetTeams: 6, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  'cricket:kaccha-pakka': { isConfigured: false, targetTeams: 2, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  football: { isConfigured: false, targetTeams: 4, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  table_tennis: { isConfigured: false, targetTeams: null, maxPlayers: null, enforcement: 'warn', customRules: [] },
+  carrom: { isConfigured: false, targetTeams: null, maxPlayers: null, enforcement: 'warn', customRules: [] },
+};
+
+/**
+ * Fetch admin-configurable team composition rules
+ */
+export async function fetchTeamRulesFromDb(): Promise<TeamRulesMap> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/team-rules`, {
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return { ...DEFAULT_TEAM_RULES, ...(data || {}) };
+  } catch (err) {
+    console.warn('⚠️ [CRICKET API] Failed to fetch team rules, using defaults:', err);
+    return { ...DEFAULT_TEAM_RULES };
+  }
+}
+
+/**
+ * Save admin-configurable team composition rules
+ */
+export async function saveTeamRulesToDb(rules: TeamRulesMap): Promise<TeamRulesMap | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/team-rules`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(rules),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving team rules:', err);
+    return null;
   }
 }

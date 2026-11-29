@@ -60,6 +60,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 }) => {
   const [match, setMatch] = useState<CricketMatch>(() => loadSavedMatch());
   const [matchesList, setMatchesList] = useState<CricketMatch[]>(() => loadMatchesList());
+  const [hasLoadedFromDb, setHasLoadedFromDb] = useState(false);
   const [viewMode, setViewMode] = useState<'scoring' | 'hub' | 'wizard'>(initialView);
   const [activeTab, setActiveTab] = useState<'scorer' | 'scorecard' | 'log'>('scorer');
 
@@ -97,29 +98,33 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     };
   }, []);
 
-  // Initial load from Database / Vite store (replaces hardcoded demo cache when online)
+  // Initial load from Database (source of truth when online; falls back to localStorage only when offline)
   useEffect(() => {
     fetchCricketMatchesFromDb().then((dbMatches) => {
-      const localMatches = loadMatchesList();
-      if (dbMatches && dbMatches.length > 0) {
-        // Sync any locally scheduled fixtures that haven't reached the DB yet
-        const dbIds = new Set(dbMatches.map((m) => m.id));
-        const pendingSync = (localMatches || []).filter((m) => !dbIds.has(m.id));
-        pendingSync.forEach((m) => syncMatchToDb(m));
-
-        const merged = [...pendingSync, ...dbMatches];
-        setMatchesList(merged);
-        saveMatchesList(merged);
-        setMatch((current) => merged.find((m) => m.id === current.id) || merged[0]);
-      } else if (localMatches && localMatches.length > 0) {
-        localMatches.forEach((m) => syncMatchToDb(m));
-        setMatchesList(localMatches);
+      if (dbMatches !== null) {
+        setMatchesList(dbMatches);
+        saveMatchesList(dbMatches);
+        if (dbMatches.length > 0) {
+          setMatch((current) => dbMatches.find((m) => m.id === current.id) || dbMatches[0]);
+        } else {
+          const fresh = createInitialMatch();
+          setMatch(fresh);
+          saveMatchToStorage(fresh);
+        }
+      } else {
+        const localMatches = loadMatchesList();
+        if (localMatches && localMatches.length > 0) {
+          setMatchesList(localMatches);
+        }
       }
+      setHasLoadedFromDb(true);
     });
   }, []);
 
   // Auto persist whenever match updates (syncs to LocalStorage AND MySQL Database)
   useEffect(() => {
+    if (!hasLoadedFromDb) return;
+    if (!matchesList.some((m) => m.id === match.id)) return;
     saveMatchToStorage(match);
     // Scorecard admins viewing completed matches should not attempt to write to DB
     if (!(isScorecardAdmin && match.status === 'completed')) {
@@ -935,25 +940,10 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 font-sans pb-16 selection:bg-amber-400 selection:text-slate-950">
-      {/* Professional Top Navigation */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
-        <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            {viewMode !== 'hub' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('hub')}
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center space-x-1.5 text-xs font-semibold cursor-pointer"
-                  title="Return to Matches Hub"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Matches Hub</span>
-                </button>
-                <div className="h-4 w-px bg-slate-200" />
-              </>
-            )}
+    <div className="space-y-6 pb-20 text-slate-900 font-sans selection:bg-amber-400 selection:text-slate-950">
+      {/* Scorer Navigation Card */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm px-5 py-3.5 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center space-x-3">
             <div className="flex items-center space-x-2">
               <span className="font-extrabold text-sm tracking-tight text-slate-900">
                 RPL Match Scorer
@@ -1016,12 +1006,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               </button>
             )}
           </div>
-        </div>
-      </header>
+      </div>
 
       {/* Cloud Sync Warning Banner */}
       {syncAuthError && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-2.5 text-xs font-bold flex items-center justify-between border-b border-amber-600 shadow-sm animate-in fade-in">
+        <div className="bg-amber-500 text-slate-950 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between border border-amber-600 shadow-sm animate-in fade-in">
           <div className="flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-slate-950" />
             <span>{syncAuthError}</span>
@@ -1037,11 +1026,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       )}
 
       {/* Main Content Container */}
-      <main className="max-w-5xl mx-auto px-3 sm:px-4 pt-4 space-y-3">
+      <main className="space-y-6">
         {/* VIEW 1: MATCH SCHEDULING WIZARD */}
         {viewMode === 'wizard' && (
           <MatchSchedulingWizard
-            onCancel={() => setViewMode(matchesList.length > 0 ? 'hub' : 'scoring')}
+            onCancel={() => setViewMode('hub')}
             onMatchCreated={(newM) => {
               syncMatchToDb(newM);
               setMatchesList((prev) => {
