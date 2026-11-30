@@ -237,9 +237,20 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     'Centre',
     'Gender',
     'Payment Status',
+    'Tags',
     'Sport Questions & Details',
     ...(isCricketSport
-      ? ['S6-S8 Matches', 'S6-S8 Runs', 'S6-S8 Bat Avg', 'S6-S8 Bat SR', 'S6-S8 Wickets', 'S6-S8 Bowl Eco', 'S6-S8 Catches']
+      ? [
+          'S6-S8 Matches',
+          'S6-S8 Runs',
+          'S6-S8 Bat Avg',
+          'S6-S8 Bat SR',
+          'S6-S8 Wickets',
+          'S6-S8 Bowl Eco',
+          'S6-S8 Bowl Avg',
+          'S6-S8 Bowl SR',
+          'S6-S8 Catches',
+        ]
       : []),
   ];
 
@@ -281,6 +292,7 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
         .join(' | ');
 
     const hist = isCricketSport ? getHistoricalCricketStats(r) : null;
+    const playerTags = getPlayerTags(r).join(', ');
 
     return [
       idx + 1,
@@ -289,6 +301,7 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
       escapeCSV(normalizeCentreName(gen.centre, '')),
       escapeCSV(gen.gender || ''),
       escapeCSV((r.payment_status || 'pending').toUpperCase()),
+      escapeCSV(playerTags),
       escapeCSV(formattedDetails || 'Standard Entry'),
       ...(isCricketSport
         ? [
@@ -298,6 +311,8 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
             hist?.batting?.sr ?? '-',
             hist?.bowling?.wickets ?? '-',
             hist?.bowling?.eco ?? '-',
+            hist?.bowling?.avg ?? '-',
+            hist?.bowling?.sr ?? '-',
             hist?.fielding?.catches ?? '-',
           ]
         : []),
@@ -312,8 +327,8 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
 export function exportNostalgiaGamesSheet(registrations: any[]) {
   const gamesList = [
     'Lemon & Spoon Race with Book Balancing',
-    'Relay Race',
-    'Ring Race',
+    'Palat! Sprints',
+    '3-Legged Race',
     'Skipping Competition',
     'Duckwalk Race',
   ];
@@ -328,8 +343,8 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
     'Payment Status',
     'Selected Games',
     'Lemon & Spoon',
-    'Relay Race',
-    'Ring Race',
+    'Palat! Sprints',
+    '3-Legged Race',
     'Skipping Competition',
     'Duckwalk Race',
   ];
@@ -350,11 +365,17 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
     const sports = Array.isArray(gen.selectedSports) ? gen.selectedSports : [];
     const isSpectator = gen.registrationType === 'spectator' || sports.includes('spectator') || r.sport_id === 'spectator';
     const raw = gen.nostalgiaSport || gen.nostalgia_sport || r.sport_answers?.['90s-nostalgia']?.sport;
-    const selectedGames = Array.isArray(raw)
+    const rawSelectedGames = Array.isArray(raw)
       ? raw.map((s: any) => String(s).trim()).filter(Boolean)
       : raw && raw !== 'None'
         ? String(raw).split(',').map((s) => s.trim()).filter(Boolean)
         : [];
+    const selectedGames = rawSelectedGames.map((g: string) => {
+      const low = g.toLowerCase();
+      if (low === 'ring race' || low === 'ring') return '3-Legged Race';
+      if (low === 'relay race' || low === 'relay') return 'Palat! Sprints';
+      return g;
+    });
     const selectedLower = selectedGames.map((g) => g.toLowerCase());
 
     return [

@@ -156,7 +156,14 @@ export function AdminDashboardTab({ stats, registrations, loading, onNavigateToR
           ? raw.map((s: any) => String(s).trim()).filter(Boolean)
           : String(raw).split(',').map((s) => s.trim()).filter(Boolean);
         items.forEach((game) => {
-          counts[game] = (counts[game] || 0) + 1;
+          const low = game.toLowerCase();
+          const canonical =
+            low === 'ring race' || low === 'ring' || low === '3-legged race' || low === '3 legged race'
+              ? '3-Legged Race'
+              : low === 'relay race' || low === 'relay' || low === 'palat! sprints' || low === 'palat sprints'
+              ? 'Palat! Sprints'
+              : game;
+          counts[canonical] = (counts[canonical] || 0) + 1;
         });
       });
     }
