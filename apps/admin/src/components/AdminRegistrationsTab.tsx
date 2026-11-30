@@ -109,6 +109,8 @@ export function AdminRegistrationsTab({
     spectator_registration_mode: 'open',
     spectator_waitlist_banner_message: '',
     spectator_closed_message: '',
+    allow_form_edits: true,
+    edit_cutoff_at: null,
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [modeToast, setModeToast] = useState<string | null>(null);
@@ -281,8 +283,12 @@ export function AdminRegistrationsTab({
         setRegSettings(res.settings);
       }
       setShowModeModal(false);
+      const editsAllowedNow =
+        res?.settings?.effective_allow_form_edits ??
+        (regSettings.allow_form_edits !== false &&
+          (!regSettings.edit_cutoff_at || Date.now() < Date.parse(regSettings.edit_cutoff_at)));
       setModeToast(
-        `Saved! Players: ${regSettings.player_registration_mode.toUpperCase()} | Spectators: ${regSettings.spectator_registration_mode.toUpperCase()}`
+        `Saved! Players: ${regSettings.player_registration_mode.toUpperCase()} | Spectators: ${regSettings.spectator_registration_mode.toUpperCase()} | Form Edits: ${editsAllowedNow ? 'ALLOWED' : 'LOCKED'}`
       );
       setTimeout(() => setModeToast(null), 4000);
     } catch (err: any) {
@@ -376,6 +382,23 @@ export function AdminRegistrationsTab({
               ? 'Closed'
               : 'Open'}
           </span>
+          {(() => {
+            const cutoffMs = regSettings.edit_cutoff_at ? Date.parse(regSettings.edit_cutoff_at) : NaN;
+            const editsLocked =
+              regSettings.allow_form_edits === false || (!Number.isNaN(cutoffMs) && Date.now() >= cutoffMs);
+            return (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
+                  editsLocked
+                    ? 'bg-rose-100 text-rose-800 border-rose-300'
+                    : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${editsLocked ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                {editsLocked ? '🔒 Form Edits: Locked' : '✏️ Form Edits: Allowed'}
+              </span>
+            );
+          })()}
         </div>
 
         <div className="flex items-center gap-2">
@@ -1304,6 +1327,76 @@ export function AdminRegistrationsTab({
                     onChange={(e) => setRegSettings({ ...regSettings, spectator_waitlist_banner_message: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-hidden focus:border-amber-500 leading-relaxed resize-y"
                   />
+                </div>
+              </div>
+
+              {/* Section 3: Registration Form Editing Lock */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    ✏️ Returning User Form Edits
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRegSettings({ ...regSettings, allow_form_edits: true })}
+                    className={`py-2 px-3 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                      regSettings.allow_form_edits !== false
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    ✏️ Allow Edits
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRegSettings({ ...regSettings, allow_form_edits: false })}
+                    className={`py-2 px-3 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                      regSettings.allow_form_edits === false
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    🔒 Lock Edits
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-slate-600 block">
+                      Auto-lock edits after (optional date &amp; time):
+                    </label>
+                    {regSettings.edit_cutoff_at && (
+                      <button
+                        type="button"
+                        onClick={() => setRegSettings({ ...regSettings, edit_cutoff_at: null })}
+                        className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="datetime-local"
+                    value={(() => {
+                      if (!regSettings.edit_cutoff_at) return '';
+                      const d = new Date(regSettings.edit_cutoff_at);
+                      if (Number.isNaN(d.getTime())) return '';
+                      const pad = (n: number) => String(n).padStart(2, '0');
+                      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    })()}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRegSettings({
+                        ...regSettings,
+                        edit_cutoff_at: val ? new Date(val).toISOString() : null,
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-hidden focus:border-amber-500"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    When locked (manually or past this cutoff), returning users cannot edit or resubmit their registration.
+                  </p>
                 </div>
               </div>
 

@@ -239,6 +239,9 @@ export interface RegistrationStatusResponse {
   spectator_registration_mode: 'open' | 'waitlist' | 'closed';
   spectator_waitlist_banner_message: string;
   spectator_closed_message: string;
+  allow_form_edits?: boolean;
+  edit_cutoff_at?: string | null;
+  effective_allow_form_edits?: boolean;
 }
 
 export async function fetchRegistrationStatus(): Promise<RegistrationStatusResponse> {

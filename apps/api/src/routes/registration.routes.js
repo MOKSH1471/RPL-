@@ -6,7 +6,7 @@ import { processAccommodationBooking } from '../services/roomBookingService.js';
 import { ensureGuestCard } from '../services/guestCardService.js';
 import { cleanDomesticPhone } from '../utils/phoneFormatter.js';
 import logger from '../config/logger.js';
-import { getRegistrationSettings } from '../services/registrationSettingsService.js';
+import { getRegistrationSettings, DEFAULT_EDITS_LOCKED_MESSAGE } from '../services/registrationSettingsService.js';
 
 const router = Router();
 
@@ -194,6 +194,16 @@ router.post('/register', async (req, res) => {
       );
 
       if (existingRegs.length > 0) {
+        const regSettings = await getRegistrationSettings();
+        if (!regSettings.effective_allow_form_edits) {
+          await connection.rollback();
+          connection.release();
+          return res.status(403).json({
+            success: false,
+            code: 'EDITS_DISABLED',
+            error: DEFAULT_EDITS_LOCKED_MESSAGE,
+          });
+        }
         isUpdate = true;
         const prevRow = existingRegs[0];
         id = prevRow.id;

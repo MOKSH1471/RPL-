@@ -7,7 +7,7 @@ import { processAccommodationBooking } from '../services/roomBookingService.js';
 import { ensureGuestCard } from '../services/guestCardService.js';
 import { cleanDomesticPhone } from '../utils/phoneFormatter.js';
 import logger from '../config/logger.js';
-import { getRegistrationSettings } from '../services/registrationSettingsService.js';
+import { getRegistrationSettings, DEFAULT_EDITS_LOCKED_MESSAGE } from '../services/registrationSettingsService.js';
 
 const router = Router();
 
@@ -140,6 +140,19 @@ router.post('/razorpay/create-order', async (req, res) => {
 
     if (!targetRegId) {
       targetRegId = uuidv4();
+    }
+
+    // Edit Lock Guardrail: block form-edit payment orders when edits are disabled, while still allowing direct payment for an already-submitted pending entry
+    if (existingReg && req.body.registrationPayload) {
+      const regSettings = await getRegistrationSettings();
+      if (!regSettings.effective_allow_form_edits) {
+        return res.status(403).json({
+          success: false,
+          code: 'EDITS_DISABLED',
+          error: DEFAULT_EDITS_LOCKED_MESSAGE,
+          registrationId: targetRegId,
+        });
+      }
     }
 
     // Waitlist & Registration Mode Guardrail: block Razorpay orders for waitlisted or closed player registrations
