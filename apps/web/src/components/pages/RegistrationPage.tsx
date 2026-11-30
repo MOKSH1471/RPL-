@@ -985,6 +985,19 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
             // Core fields
             if (reg.fullName) setValue('fullName', reg.fullName, { shouldValidate: true, shouldDirty: true });
             if (reg.email) setValue('email', reg.email, { shouldValidate: true, shouldDirty: true });
+            const savedCentre = String(gen.centre || (reg as any).centre || '').trim();
+            if (savedCentre) {
+              const matchedCentre = CENTRE_LIST.find((c) => c.toLowerCase() === savedCentre.toLowerCase());
+              if (matchedCentre) {
+                setIsOtherCentre(false);
+                setCustomCentreName('');
+                setValue('centre', matchedCentre, { shouldValidate: true, shouldDirty: true });
+              } else {
+                setIsOtherCentre(true);
+                setCustomCentreName(savedCentre);
+                setValue('centre', savedCentre, { shouldValidate: true, shouldDirty: true });
+              }
+            }
             if (gen.tshirtSize) {
               const rawSize = String(gen.tshirtSize).toUpperCase();
               const normalizedSize = rawSize === 'XXL' ? '2XL' : (rawSize === 'XXXL' ? '3XL' : gen.tshirtSize);
