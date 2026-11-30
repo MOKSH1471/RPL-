@@ -535,6 +535,8 @@ router.put('/admin/registration/settings', requireAnyPermission(['registrations'
       spectator_registration_mode,
       spectator_waitlist_banner_message,
       spectator_closed_message,
+      allow_form_edits,
+      edit_cutoff_at,
     } = req.body || {};
     const settings = await updateRegistrationSettings({
       player_registration_mode,
@@ -543,6 +545,8 @@ router.put('/admin/registration/settings', requireAnyPermission(['registrations'
       spectator_registration_mode,
       spectator_waitlist_banner_message,
       spectator_closed_message,
+      allow_form_edits,
+      edit_cutoff_at,
     });
     res.json({ success: true, settings });
   } catch (error) {

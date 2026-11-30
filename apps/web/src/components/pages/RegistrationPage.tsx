@@ -398,7 +398,13 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
   const [spectatorClosedRegMsg, setSpectatorClosedRegMsg] = useState<string>(
     '90’s Nostalgia Pass (Spectator) registrations for RPL Season 9 are now closed.'
   );
+  const [allowFormEdits, setAllowFormEdits] = useState<boolean>(true);
+  const [editCutoffAt, setEditCutoffAt] = useState<string | null>(null);
   const photoUploadPromiseRef = useRef<Promise<string> | null>(null);
+
+  const isFormEditingLocked =
+    !allowFormEdits ||
+    (Boolean(editCutoffAt) && !Number.isNaN(Date.parse(editCutoffAt!)) && Date.now() >= Date.parse(editCutoffAt!));
 
   // Load live registration mode (open | waitlist | closed) & support ?mobile= deep link
   useEffect(() => {
@@ -411,6 +417,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
           if (res.spectator_registration_mode) setSpectatorRegMode(res.spectator_registration_mode);
           if (res.spectator_waitlist_banner_message) setSpectatorWaitlistBannerMsg(res.spectator_waitlist_banner_message);
           if (res.spectator_closed_message) setSpectatorClosedRegMsg(res.spectator_closed_message);
+          if (typeof res.allow_form_edits === 'boolean') setAllowFormEdits(res.allow_form_edits);
+          if (res.edit_cutoff_at !== undefined) setEditCutoffAt(res.edit_cutoff_at || null);
+          if (res.effective_allow_form_edits === false) setAllowFormEdits(false);
         }
       })
       .catch(() => {});
@@ -1859,6 +1868,11 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       return;
     }
 
+    if (isExistingPlayerRegistration && isFormEditingLocked) {
+      alert('Registration edits are currently closed. Your entry is locked — please contact the Organizing Committee at +91 9321001499 if you need any changes.');
+      return;
+    }
+
     // =========================================================================
     // 1. ONLINE PAYMENT PATH (RAZORPAY GATEWAY - INSTANT AUTO-APPROVAL)
     // =========================================================================
@@ -2251,6 +2265,38 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                 </div>
                 <p className="text-xs sm:text-sm text-rose-950 font-semibold leading-relaxed">
                   {isSpectator ? spectatorClosedRegMsg : closedRegMsg} Already registered? Enter your 10-digit mobile number below to view/update your entry.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isExistingPlayerRegistration && isFormEditingLocked && (
+            <div className="mb-6 p-4 sm:p-5 rounded-3xl bg-rose-50 border-2 border-rose-200 shadow-sm flex items-start gap-3.5 text-left animate-in fade-in slide-in-from-top-3 duration-400">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0 mt-0.5">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-200 text-rose-900 text-[10px] font-black uppercase tracking-wider">
+                  <span>Registration Edits Locked</span>
+                </div>
+                <h4 className="font-black text-slate-900 text-base">
+                  Welcome back, {getValues('fullName') || 'Participant'}!
+                </h4>
+                <p className="text-xs sm:text-sm text-rose-950 font-medium leading-relaxed">
+                  Editing of submitted registrations is currently closed. Your entry is safely recorded — if you need any changes, please contact the Organizing Committee at{' '}
+                  <a href="tel:+919321001499" className="font-bold text-rose-800 underline hover:text-rose-950">
+                    +91 9321001499
+                  </a>{' '}
+                  (
+                  <a
+                    href="https://wa.me/919321001499"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-emerald-700 underline hover:text-emerald-900"
+                  >
+                    WhatsApp
+                  </a>
+                  ).
                 </p>
               </div>
             </div>
@@ -4907,6 +4953,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     (!isExistingPlayerRegistration && activeModeUI === 'waitlist') ||
                     (isExistingPlayerRegistration && String(existingPaymentStatus || '').toLowerCase() === 'waitlist');
                   const isClosedUI = !isExistingPlayerRegistration && activeModeUI === 'closed';
+                  const isEditLockedUI = isExistingPlayerRegistration && isFormEditingLocked;
 
                   return (
                     <div className="pt-4 border-t border-emerald-200/80 space-y-4">
@@ -4930,7 +4977,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         <button
                           type="submit"
-                          disabled={isSubmitting || isUploadingReceipt || isRazorpayLoading || isClosedUI}
+                          disabled={isSubmitting || isUploadingReceipt || isRazorpayLoading || isClosedUI || isEditLockedUI}
                           className={`flex-1 sm:flex-initial px-8 py-4 min-h-[52px] rounded-2xl text-white font-extrabold text-base md:text-lg shadow-lg active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer touch-manipulation disabled:opacity-60 disabled:cursor-not-allowed group border ${
                             isWaitlistSubmitUI
                               ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 border-amber-400/40'
@@ -4946,6 +4993,8 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                             <span>Uploading Payment Receipt to Drive...</span>
                           ) : isSubmitting ? (
                             <span>{isExistingPlayerRegistration ? 'Saving Updates...' : 'Processing Registration...'}</span>
+                          ) : isEditLockedUI ? (
+                            <span>Registration Edits Closed</span>
                           ) : isClosedUI ? (
                             <span>{isSpectator ? 'Spectator Registrations Closed' : 'Player Registrations Closed'}</span>
                           ) : isWaitlistSubmitUI ? (
