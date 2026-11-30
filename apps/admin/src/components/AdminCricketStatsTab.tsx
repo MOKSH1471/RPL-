@@ -3,6 +3,7 @@ import { BarChart3, Search, Download, Trophy, Sparkles, User, ArrowUpDown, Arrow
 import { normalizeCentreName } from '@/lib/centreUtils';
 import { getPlayerTags, getTagBadgeClass, getAllKnownTags } from '@/lib/tagUtils';
 import { getHistoricalCricketStats } from '@/lib/cricketStatsUtils';
+import { exportTableToCSV } from '@/lib/exportUtils';
 
 interface AdminCricketStatsTabProps {
   registrations: any[];
@@ -41,15 +42,6 @@ function normalizeRoleLabel(raw: string): string {
   if (!clean) return '';
   if (clean.toLowerCase().replace(/[-\s]+/g, '') === 'allrounder') return 'All-Rounder';
   return clean;
-}
-
-function escapeCSV(val: any) {
-  if (val === null || val === undefined) return '';
-  const str = String(val);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
 }
 
 export function AdminCricketStatsTab({ registrations, loading, onSelectPlayer }: AdminCricketStatsTabProps) {
@@ -231,7 +223,6 @@ export function AdminCricketStatsTab({ registrations, loading, onSelectPlayer }:
 
   const handleExportCSV = () => {
     const headers = [
-      'Sr No',
       'S9 Full Name',
       'Name in RPL Stats',
       'Tags',
@@ -259,45 +250,39 @@ export function AdminCricketStatsTab({ registrations, loading, onSelectPlayer }:
       'Stumping',
       'Caught & Bowl',
     ];
-    const rows = filtered.map((p, idx) =>
-      [
-        idx + 1,
-        escapeCSV(p.name),
-        escapeCSV(p.statsName || '-'),
-        escapeCSV(p.tags.join(', ')),
-        escapeCSV(p.centre),
-        escapeCSV(p.gender),
-        escapeCSV(p.leagues.join(' / ')),
-        escapeCSV(p.role || '-'),
-        escapeCSV(p.battingStyle || '-'),
-        escapeCSV(p.bowlingStyle || '-'),
-        p.batting?.matches ?? '-',
-        p.batting?.runs ?? '-',
-        p.batting?.avg ?? '-',
-        p.batting?.sr ?? '-',
-        p.batting?.fours ?? '-',
-        p.batting?.sixes ?? '-',
-        p.bowling?.wickets ?? '-',
-        p.bowling?.overs ?? '-',
-        p.bowling?.eco ?? '-',
-        p.bowling?.sr ?? '-',
-        p.bowling?.avg ?? '-',
-        p.bowling?.dot_balls ?? '-',
-        p.fielding?.catches ?? '-',
-        p.fielding?.caught_behind ?? '-',
-        p.fielding?.run_outs ?? '-',
-        p.fielding?.stumpings ?? '-',
-        p.fielding?.caught_and_bowl ?? '-',
-      ].join(',')
+    const rows = filtered.map((p) => [
+      p.name,
+      p.statsName || '-',
+      p.tags.join(', '),
+      p.centre,
+      p.gender,
+      p.leagues.join(' / '),
+      p.role || '-',
+      p.battingStyle || '-',
+      p.bowlingStyle || '-',
+      p.batting?.matches ?? '-',
+      p.batting?.runs ?? '-',
+      p.batting?.avg ?? '-',
+      p.batting?.sr ?? '-',
+      p.batting?.fours ?? '-',
+      p.batting?.sixes ?? '-',
+      p.bowling?.wickets ?? '-',
+      p.bowling?.overs ?? '-',
+      p.bowling?.eco ?? '-',
+      p.bowling?.sr ?? '-',
+      p.bowling?.avg ?? '-',
+      p.bowling?.dot_balls ?? '-',
+      p.fielding?.catches ?? '-',
+      p.fielding?.caught_behind ?? '-',
+      p.fielding?.run_outs ?? '-',
+      p.fielding?.stumpings ?? '-',
+      p.fielding?.caught_and_bowl ?? '-',
+    ]);
+    exportTableToCSV(
+      headers,
+      rows,
+      `RPL9_Combined_Cricket_Stats_S6_S8_${new Date().toISOString().slice(0, 10)}.csv`
     );
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `RPL9_Combined_Cricket_Stats_S6_S8_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   if (loading) {

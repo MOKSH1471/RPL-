@@ -16,12 +16,40 @@ function downloadCSV(csvContent: string, fileName: string) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
-function escapeCSV(val: any): string {
+/**
+ * Escapes a single CSV cell and guards against spreadsheet formula injection (=, +, -, @).
+ */
+export function escapeCSV(val: any): string {
   if (val === undefined || val === null) return '""';
-  const str = String(val).replace(/"/g, '""');
-  return `"${str}"`;
+  let str = String(val);
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && str !== '-' && !/^-\d+(\.\d+)?$/.test(str))) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Shared CSV table exporter: centralizes UTF-8 BOM download, formula-safe cell escaping,
+ * and automatic `Sr No` numbering (enabled by default).
+ */
+export function exportTableToCSV(
+  headers: string[],
+  rows: any[][],
+  fileName: string,
+  options: { includeSrNo?: boolean; footerRows?: any[][] } = {}
+) {
+  const { includeSrNo = true, footerRows = [] } = options;
+  const finalHeaders = includeSrNo ? ['Sr No', ...headers] : headers;
+  const dataLines = rows.map((row, idx) => {
+    const cells = includeSrNo ? [idx + 1, ...row] : row;
+    return cells.map(escapeCSV).join(',');
+  });
+  const footerLines = footerRows.map((row) => row.map(escapeCSV).join(','));
+  const csvContent = [finalHeaders.map(escapeCSV).join(','), ...dataLines, ...footerLines].join('\n');
+  downloadCSV(csvContent, fileName);
 }
 
 // Convert Google Drive view URL to direct high-res image stream

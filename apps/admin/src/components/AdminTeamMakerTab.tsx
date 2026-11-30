@@ -26,6 +26,7 @@ import {
   Shirt,
 } from 'lucide-react';
 import { computeTeamJerseyReport, JERSEY_SIZES } from '@/lib/teamJerseyUtils';
+import { exportTableToCSV } from '@/lib/exportUtils';
 import {
   CricketTeam,
   CricketPlayer,
@@ -890,20 +891,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       }
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(','))].join(
-        '\n'
-      );
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
     const fileSuffix = selectedSport === 'cricket' ? `${selectedSport}_${selectedLeague}` : selectedSport;
-    link.setAttribute('download', `RPL_Season9_${fileSuffix.toUpperCase()}_Teams.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportTableToCSV(headers, rows, `RPL_Season9_${fileSuffix.toUpperCase()}_Teams.csv`, {
+      includeSrNo: false,
+    });
   };
 
   const activeSportMeta = AVAILABLE_SPORTS.find((s) => s.id === selectedSport);
