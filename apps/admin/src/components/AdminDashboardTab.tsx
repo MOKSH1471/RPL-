@@ -18,6 +18,7 @@ import {
 import { aggregateCentresCount } from '@/lib/centreUtils';
 import { fetchCricketTeamsFromDb } from '@/lib/cricketApi';
 import { computeTeamJerseyReport, JERSEY_SIZES } from '@/lib/teamJerseyUtils';
+import { normalizeNostalgiaGameName } from '@/lib/exportUtils';
 import type { CricketTeam } from '@/types/cricket';
 import type { MasterFilterPreset } from './AdminRegistrationsTab';
 
@@ -156,13 +157,7 @@ export function AdminDashboardTab({ stats, registrations, loading, onNavigateToR
           ? raw.map((s: any) => String(s).trim()).filter(Boolean)
           : String(raw).split(',').map((s) => s.trim()).filter(Boolean);
         items.forEach((game) => {
-          const low = game.toLowerCase();
-          const canonical =
-            low === 'ring race' || low === 'ring' || low === '3-legged race' || low === '3 legged race'
-              ? '3-Legged Race'
-              : low === 'relay race' || low === 'relay' || low === 'palat! sprints' || low === 'palat sprints'
-              ? 'Palat! Sprints'
-              : game;
+          const canonical = normalizeNostalgiaGameName(game);
           counts[canonical] = (counts[canonical] || 0) + 1;
         });
       });

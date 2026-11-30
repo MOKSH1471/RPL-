@@ -410,18 +410,18 @@ const FAQ_DATA: FAQItem[] = [
     category: 'spectator',
     question: 'Can I participate in the 90s Nostalgia Games if I register as a spectator?',
     searchableAnswer:
-      'Yes! Registered spectators are warmly invited to compete in the 90s Nostalgia Games (Lemon & Spoon Race, Duckwalk Race, Skipping, 3-Legged Race, and Palat! Sprints). The 90s Nostalgia Games is an official tournament culminating in grand finals on Sunday, 27 December 2026. Spectator participants must opt for the 3-Day Experience (either with stay or all 3 days without stay). Single-day or 2-day pass holders cannot participate in Nostalgia tournaments.',
+      'Yes! Registered spectators are warmly invited to compete in the 90s Nostalgia Games (Lemon and Spoon with Book Balance, Duck Race, Skipping Race, Three Legged Race, and Pick and Drop Race). The 90s Nostalgia Games is an official tournament culminating in grand finals on Sunday, 27 December 2026. Spectator participants must opt for the 3-Day Experience (either with stay or all 3 days without stay). Single-day or 2-day pass holders cannot participate in Nostalgia tournaments.',
     answer: (
       <div className="space-y-2">
         <p>
-          <strong>Yes!</strong> Registered spectators are warmly invited to compete in the <strong>90s Nostalgia Games</strong> (Lemon &amp; Spoon Race, Duckwalk Race, Skipping, 3-Legged Race, and Palat! Sprints).
+          <strong>Yes!</strong> Registered spectators are warmly invited to compete in the <strong>90s Nostalgia Games</strong> (Lemon and Spoon with Book Balance, Duck Race, Skipping Race, Three Legged Race, and Pick and Drop Race).
         </p>
         <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
           ⚠️ <strong>Attendance Requirement:</strong> The 90s Nostalgia Games is an official tournament culminating in grand finals on Sunday, 27 December 2026. To preserve competition fairness, spectator participants must opt for the <strong>3-Day Experience</strong> (either with stay or all 3 days without stay). Single-day or 2-day day-pass holders cannot participate in Nostalgia tournaments.
         </div>
       </div>
     ),
-    tags: ['90s Nostalgia', 'Spectator Entry', 'Finals', 'Lemon Spoon', 'Duckwalk', 'Skipping', 'Relay'],
+    tags: ['90s Nostalgia', 'Spectator Entry', 'Finals', 'Lemon and Spoon', 'Duck Race', 'Skipping Race', 'Three Legged Race', 'Pick and Drop Race'],
   },
   */
 
