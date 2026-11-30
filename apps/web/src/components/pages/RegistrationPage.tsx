@@ -215,11 +215,11 @@ const AVAILABLE_SPORTS: SportOption[] = [
 ];
 
 export const NOSTALGIA_SPORTS = [
-  { id: 'Lemon & Spoon Race with Book Balancing', name: 'Lemon & Spoon Race with Book Balancing', emoji: '🍋', isLeagueMatch: false },
-  { id: 'Duckwalk Race', name: 'Duckwalk Race', emoji: '🦆', isLeagueMatch: false },
-  { id: 'Skipping Competition', name: 'Skipping Competition', emoji: '🪢', isLeagueMatch: false },
-  { id: '3-Legged Race', name: '3-Legged Race', emoji: '⭕', isLeagueMatch: false },
-  { id: 'Palat! Sprints', name: 'Palat! Sprints', emoji: '🏃', isLeagueMatch: false },
+  { id: 'Lemon and Spoon with Book Balance', name: 'Lemon and Spoon with Book Balance', emoji: '🍋', isLeagueMatch: false },
+  { id: 'Duck Race', name: 'Duck Race', emoji: '🦆', isLeagueMatch: false },
+  { id: 'Skipping Race', name: 'Skipping Race', emoji: '🪢', isLeagueMatch: false },
+  { id: 'Three Legged Race', name: 'Three Legged Race', emoji: '⭕', isLeagueMatch: false },
+  { id: 'Pick and Drop Race', name: 'Pick and Drop Race', emoji: '🏃', isLeagueMatch: false },
 ] as const;
 
 export function normalizeNostalgiaSport(val: string): string {
@@ -233,9 +233,10 @@ export function normalizeNostalgiaSport(val: string): string {
       (lower.includes('lemon') && s.name.toLowerCase().includes('lemon')) ||
       (lower.includes('duck') && s.name.toLowerCase().includes('duck')) ||
       (lower.includes('skip') && s.name.toLowerCase().includes('skip')) ||
-      ((lower.includes('3-legged') || lower.includes('3 legged') || lower.includes('ring')) &&
-        s.name.toLowerCase().includes('3-legged')) ||
-      ((lower.includes('palat') || lower.includes('relay')) && s.name.toLowerCase().includes('palat'))
+      ((lower.includes('three legged') || lower.includes('3-legged') || lower.includes('3 legged') || lower.includes('ring')) &&
+        s.name.toLowerCase().includes('three legged')) ||
+      ((lower.includes('pick and drop') || lower.includes('palat') || lower.includes('relay')) &&
+        s.name.toLowerCase().includes('pick and drop'))
   );
   return match ? match.name : clean;
 }

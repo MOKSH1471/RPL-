@@ -340,7 +340,7 @@ export function AdminExportTab({ registrations, accommodationList }: AdminExport
             </div>
             <h4 className="font-extrabold text-base text-slate-900">90’s Nostalgia Games Coordinator Sheet</h4>
             <p className="text-xs text-slate-500 leading-relaxed">
-              All participants opted into 90’s Nostalgia Games with individual Yes/No columns for Lemon & Spoon, Relay, Ring, Skipping, and Duckwalk.
+              All participants opted into 90’s Nostalgia Games with individual Yes/No columns for Lemon and Spoon with Book Balance, Pick and Drop Race, Three Legged Race, Skipping Race, and Duck Race.
             </p>
           </div>
           <button

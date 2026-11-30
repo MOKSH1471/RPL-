@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { normalizeNostalgiaGameName } from '@/lib/exportUtils';
 import {
   Search,
   Filter,
@@ -167,9 +168,15 @@ export function AdminRegistrationsTab({
       const matchCentre = gen.centre?.toLowerCase().includes(term) || normalizedCentre.includes(term);
       const matchJerseyName = gen.customJerseyName?.toLowerCase().includes(term);
       const nostalgiaRaw = gen.nostalgiaSport || gen.nostalgia_sport || r.sport_answers?.['90s-nostalgia']?.sport;
-      const matchNostalgia = Array.isArray(nostalgiaRaw)
-        ? nostalgiaRaw.join(', ').toLowerCase().includes(term)
-        : String(nostalgiaRaw || '').toLowerCase().includes(term);
+      const nostalgiaItems = Array.isArray(nostalgiaRaw)
+        ? nostalgiaRaw.map((s: any) => String(s).trim()).filter(Boolean)
+        : nostalgiaRaw && nostalgiaRaw !== 'None'
+          ? String(nostalgiaRaw).split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+      const nostalgiaNormalized = nostalgiaItems.map(normalizeNostalgiaGameName);
+      const matchNostalgia =
+        nostalgiaItems.join(', ').toLowerCase().includes(term) ||
+        nostalgiaNormalized.join(', ').toLowerCase().includes(term);
       const matchTag = getPlayerTags(r).some((t) => t.toLowerCase().includes(term));
       if (!matchName && !matchPhone && !matchEmail && !matchUtr && !matchCentre && !matchJerseyName && !matchNostalgia && !matchTag) {
         return false;

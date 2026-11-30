@@ -265,11 +265,11 @@ test('Age Eligibility: verifies age 16 and below, and 56 and above for Kaccha Pa
 
 test('90s Nostalgia: verifies the 5 nostalgia games and canonical names', () => {
   const NOSTALGIA_SPORTS = [
-    'Lemon & Spoon Race with Book Balancing',
-    'Duckwalk Race',
-    'Skipping Competition',
-    '3-Legged Race',
-    'Palat! Sprints',
+    'Lemon and Spoon with Book Balance',
+    'Duck Race',
+    'Skipping Race',
+    'Three Legged Race',
+    'Pick and Drop Race',
   ];
 
   assert.strictEqual(NOSTALGIA_SPORTS.length, 5);
@@ -289,18 +289,18 @@ test('90s Nostalgia: formatNostalgiaSports helper formats array, legacy string, 
 
   // Multi-select array tests
   assert.strictEqual(
-    formatNostalgiaSports(['Duckwalk Race', 'Skipping Competition']),
-    'Duckwalk Race, Skipping Competition'
+    formatNostalgiaSports(['Duck Race', 'Skipping Race']),
+    'Duck Race, Skipping Race'
   );
   assert.strictEqual(
-    formatNostalgiaSports(['Lemon & Spoon Race with Book Balancing']),
-    'Lemon & Spoon Race with Book Balancing'
+    formatNostalgiaSports(['Lemon and Spoon with Book Balance']),
+    'Lemon and Spoon with Book Balance'
   );
   assert.strictEqual(formatNostalgiaSports(['None']), 'None');
   assert.strictEqual(formatNostalgiaSports([]), 'None');
 
   // Legacy single string tests
-  assert.strictEqual(formatNostalgiaSports('Duckwalk Race'), 'Duckwalk Race');
+  assert.strictEqual(formatNostalgiaSports('Duck Race'), 'Duck Race');
   assert.strictEqual(formatNostalgiaSports('None'), 'None');
 
   // Edge cases
@@ -310,16 +310,21 @@ test('90s Nostalgia: formatNostalgiaSports helper formats array, legacy string, 
 
 test('90s Nostalgia: canonical capitalization mapping normalizes legacy lowercase strings', () => {
   const CANONICAL_MAP = {
-    'lemon & spoon race with book balancing': 'Lemon & Spoon Race with Book Balancing',
-    'lemon spoon with book on head': 'Lemon & Spoon Race with Book Balancing',
-    'duckwalk race': 'Duckwalk Race',
-    'duckwalk': 'Duckwalk Race',
-    'skipping competition': 'Skipping Competition',
-    'skipping': 'Skipping Competition',
-    'ring race': '3-Legged Race',
-    '3-legged race': '3-Legged Race',
-    'relay race': 'Palat! Sprints',
-    'palat! sprints': 'Palat! Sprints',
+    'lemon & spoon race with book balancing': 'Lemon and Spoon with Book Balance',
+    'lemon and spoon with book balance': 'Lemon and Spoon with Book Balance',
+    'lemon spoon with book on head': 'Lemon and Spoon with Book Balance',
+    'duckwalk race': 'Duck Race',
+    'duckwalk': 'Duck Race',
+    'duck race': 'Duck Race',
+    'skipping competition': 'Skipping Race',
+    'skipping': 'Skipping Race',
+    'skipping race': 'Skipping Race',
+    'ring race': 'Three Legged Race',
+    '3-legged race': 'Three Legged Race',
+    'three legged race': 'Three Legged Race',
+    'relay race': 'Pick and Drop Race',
+    'palat! sprints': 'Pick and Drop Race',
+    'pick and drop race': 'Pick and Drop Race',
   };
 
   function normalizeNostalgiaSport(sport) {
@@ -328,15 +333,17 @@ test('90s Nostalgia: canonical capitalization mapping normalizes legacy lowercas
     return CANONICAL_MAP[lower] || sport;
   }
 
-  assert.strictEqual(normalizeNostalgiaSport('duckwalk'), 'Duckwalk Race');
+  assert.strictEqual(normalizeNostalgiaSport('duckwalk'), 'Duck Race');
+  assert.strictEqual(normalizeNostalgiaSport('Duckwalk Race'), 'Duck Race');
   assert.strictEqual(
     normalizeNostalgiaSport('lemon & spoon race with book balancing'),
-    'Lemon & Spoon Race with Book Balancing'
+    'Lemon and Spoon with Book Balance'
   );
-  assert.strictEqual(normalizeNostalgiaSport('ring race'), '3-Legged Race');
-  assert.strictEqual(normalizeNostalgiaSport('3-legged race'), '3-Legged Race');
-  assert.strictEqual(normalizeNostalgiaSport('Relay Race'), 'Palat! Sprints');
-  assert.strictEqual(normalizeNostalgiaSport('Palat! Sprints'), 'Palat! Sprints');
+  assert.strictEqual(normalizeNostalgiaSport('Skipping Competition'), 'Skipping Race');
+  assert.strictEqual(normalizeNostalgiaSport('ring race'), 'Three Legged Race');
+  assert.strictEqual(normalizeNostalgiaSport('3-legged race'), 'Three Legged Race');
+  assert.strictEqual(normalizeNostalgiaSport('Relay Race'), 'Pick and Drop Race');
+  assert.strictEqual(normalizeNostalgiaSport('Palat! Sprints'), 'Pick and Drop Race');
 });
 
 test('Cricket Turf Rules: accepts only approved spin bowling variations for Bowlers and rejects fast bowling', () => {

@@ -323,14 +323,33 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
   downloadCSV(csvContent, `RPL9_Squad_${sportTitle.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
+/**
+ * Map legacy & current 90's Nostalgia game names to canonical display names without modifying DB records.
+ */
+export function normalizeNostalgiaGameName(game: string): string {
+  const clean = String(game || '').trim();
+  if (!clean) return '';
+  const low = clean.toLowerCase();
+  if (low.includes('lemon')) return 'Lemon and Spoon with Book Balance';
+  if (low.includes('duck')) return 'Duck Race';
+  if (low.includes('skip')) return 'Skipping Race';
+  if (low.includes('three legged') || low.includes('3-legged') || low.includes('3 legged') || low === 'ring' || low.includes('ring race')) {
+    return 'Three Legged Race';
+  }
+  if (low.includes('pick and drop') || low.includes('palat') || low.includes('relay')) {
+    return 'Pick and Drop Race';
+  }
+  return clean;
+}
+
 // 3b. Export 90's Nostalgia Games Coordinator Sheet
 export function exportNostalgiaGamesSheet(registrations: any[]) {
   const gamesList = [
-    'Lemon & Spoon Race with Book Balancing',
-    'Palat! Sprints',
-    '3-Legged Race',
-    'Skipping Competition',
-    'Duckwalk Race',
+    'Lemon and Spoon with Book Balance',
+    'Pick and Drop Race',
+    'Three Legged Race',
+    'Skipping Race',
+    'Duck Race',
   ];
 
   const headers = [
@@ -342,11 +361,11 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
     'Gender',
     'Payment Status',
     'Selected Games',
-    'Lemon & Spoon',
-    'Palat! Sprints',
-    '3-Legged Race',
-    'Skipping Competition',
-    'Duckwalk Race',
+    'Lemon and Spoon with Book Balance',
+    'Pick and Drop Race',
+    'Three Legged Race',
+    'Skipping Race',
+    'Duck Race',
   ];
 
   const filtered = registrations.filter((r) => {
@@ -370,12 +389,7 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
       : raw && raw !== 'None'
         ? String(raw).split(',').map((s) => s.trim()).filter(Boolean)
         : [];
-    const selectedGames = rawSelectedGames.map((g: string) => {
-      const low = g.toLowerCase();
-      if (low === 'ring race' || low === 'ring') return '3-Legged Race';
-      if (low === 'relay race' || low === 'relay') return 'Palat! Sprints';
-      return g;
-    });
+    const selectedGames = rawSelectedGames.map(normalizeNostalgiaGameName);
     const selectedLower = selectedGames.map((g) => g.toLowerCase());
 
     return [
