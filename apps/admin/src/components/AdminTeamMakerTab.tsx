@@ -26,6 +26,7 @@ import {
   Shirt,
 } from 'lucide-react';
 import { computeTeamJerseyReport, JERSEY_SIZES } from '@/lib/teamJerseyUtils';
+import { exportTableToCSV } from '@/lib/exportUtils';
 import {
   CricketTeam,
   CricketPlayer,
@@ -832,6 +833,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
     }
 
     const headers = [
+      'Sr No',
       'Team Name',
       'Team Short Code',
       'Sport',
@@ -848,6 +850,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       'Cross-Team (+Kit)',
     ];
     const rows: string[][] = [];
+    let srNo = 0;
 
     activeTeams.forEach((team) => {
       const sportLabel = team.sportId || selectedSport;
@@ -858,15 +861,17 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       );
 
       if (team.players.length === 0) {
-        rows.push([team.name, team.shortName, sportLabel, leagueLabel, '(No Players Assigned)', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
+        rows.push(['-', team.name, team.shortName, sportLabel, leagueLabel, '(No Players Assigned)', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
       } else {
         team.players.forEach((player) => {
+          srNo += 1;
           let cap = 'Player';
           if (player.isCaptain) cap = 'Captain (C)';
           else if (player.isViceCaptain) cap = 'Vice-Captain (VC)';
           const jd = detailMap.get(player.registrationId || player.id);
 
           rows.push([
+            String(srNo),
             team.name,
             team.shortName,
             sportLabel,
@@ -886,20 +891,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       }
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(','))].join(
-        '\n'
-      );
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
     const fileSuffix = selectedSport === 'cricket' ? `${selectedSport}_${selectedLeague}` : selectedSport;
-    link.setAttribute('download', `RPL_Season9_${fileSuffix.toUpperCase()}_Teams.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportTableToCSV(headers, rows, `RPL_Season9_${fileSuffix.toUpperCase()}_Teams.csv`, {
+      includeSrNo: false,
+    });
   };
 
   const activeSportMeta = AVAILABLE_SPORTS.find((s) => s.id === selectedSport);

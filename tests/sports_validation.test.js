@@ -268,8 +268,8 @@ test('90s Nostalgia: verifies the 5 nostalgia games and canonical names', () => 
     'Lemon & Spoon Race with Book Balancing',
     'Duckwalk Race',
     'Skipping Competition',
-    'Ring Race',
-    'Relay Race',
+    '3-Legged Race',
+    'Palat! Sprints',
   ];
 
   assert.strictEqual(NOSTALGIA_SPORTS.length, 5);
@@ -316,8 +316,10 @@ test('90s Nostalgia: canonical capitalization mapping normalizes legacy lowercas
     'duckwalk': 'Duckwalk Race',
     'skipping competition': 'Skipping Competition',
     'skipping': 'Skipping Competition',
-    'ring race': 'Ring Race',
-    'relay race': 'Relay Race',
+    'ring race': '3-Legged Race',
+    '3-legged race': '3-Legged Race',
+    'relay race': 'Palat! Sprints',
+    'palat! sprints': 'Palat! Sprints',
   };
 
   function normalizeNostalgiaSport(sport) {
@@ -331,8 +333,10 @@ test('90s Nostalgia: canonical capitalization mapping normalizes legacy lowercas
     normalizeNostalgiaSport('lemon & spoon race with book balancing'),
     'Lemon & Spoon Race with Book Balancing'
   );
-  assert.strictEqual(normalizeNostalgiaSport('ring race'), 'Ring Race');
-  assert.strictEqual(normalizeNostalgiaSport('Relay Race'), 'Relay Race');
+  assert.strictEqual(normalizeNostalgiaSport('ring race'), '3-Legged Race');
+  assert.strictEqual(normalizeNostalgiaSport('3-legged race'), '3-Legged Race');
+  assert.strictEqual(normalizeNostalgiaSport('Relay Race'), 'Palat! Sprints');
+  assert.strictEqual(normalizeNostalgiaSport('Palat! Sprints'), 'Palat! Sprints');
 });
 
 test('Cricket Turf Rules: accepts only approved spin bowling variations for Bowlers and rejects fast bowling', () => {

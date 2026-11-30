@@ -218,22 +218,24 @@ export const NOSTALGIA_SPORTS = [
   { id: 'Lemon & Spoon Race with Book Balancing', name: 'Lemon & Spoon Race with Book Balancing', emoji: '🍋', isLeagueMatch: false },
   { id: 'Duckwalk Race', name: 'Duckwalk Race', emoji: '🦆', isLeagueMatch: false },
   { id: 'Skipping Competition', name: 'Skipping Competition', emoji: '🪢', isLeagueMatch: false },
-  { id: 'Ring Race', name: 'Ring Race', emoji: '⭕', isLeagueMatch: false },
-  { id: 'Relay Race', name: 'Relay Race', emoji: '🏃', isLeagueMatch: false },
+  { id: '3-Legged Race', name: '3-Legged Race', emoji: '⭕', isLeagueMatch: false },
+  { id: 'Palat! Sprints', name: 'Palat! Sprints', emoji: '🏃', isLeagueMatch: false },
 ] as const;
 
 export function normalizeNostalgiaSport(val: string): string {
   if (!val) return '';
   const clean = val.trim();
+  const lower = clean.toLowerCase();
   const match = NOSTALGIA_SPORTS.find(
     (s) =>
-      s.id.toLowerCase() === clean.toLowerCase() ||
-      s.name.toLowerCase() === clean.toLowerCase() ||
-      (clean.toLowerCase().includes('lemon') && s.name.toLowerCase().includes('lemon')) ||
-      (clean.toLowerCase().includes('duck') && s.name.toLowerCase().includes('duck')) ||
-      (clean.toLowerCase().includes('skip') && s.name.toLowerCase().includes('skip')) ||
-      (clean.toLowerCase().includes('ring') && s.name.toLowerCase().includes('ring')) ||
-      (clean.toLowerCase().includes('relay') && s.name.toLowerCase().includes('relay'))
+      s.id.toLowerCase() === lower ||
+      s.name.toLowerCase() === lower ||
+      (lower.includes('lemon') && s.name.toLowerCase().includes('lemon')) ||
+      (lower.includes('duck') && s.name.toLowerCase().includes('duck')) ||
+      (lower.includes('skip') && s.name.toLowerCase().includes('skip')) ||
+      ((lower.includes('3-legged') || lower.includes('3 legged') || lower.includes('ring')) &&
+        s.name.toLowerCase().includes('3-legged')) ||
+      ((lower.includes('palat') || lower.includes('relay')) && s.name.toLowerCase().includes('palat'))
   );
   return match ? match.name : clean;
 }

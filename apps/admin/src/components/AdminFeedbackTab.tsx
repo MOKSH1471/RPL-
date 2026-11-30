@@ -51,6 +51,7 @@ import {
   parseDbDate,
 } from '@/lib/dateUtils';
 import { useEscapeKey } from '@/lib/useEscapeKey';
+import { exportTableToCSV } from '@/lib/exportUtils';
 
 type FilterType = 'all' | 'rpl_event' | 'auction_day' | 'critical' | 'non_respondents';
 
@@ -377,15 +378,6 @@ export function AdminFeedbackTab() {
     });
   }, [feedbacks, formFilter, searchTerm]);
 
-  // Sanitize cell to prevent CSV Formula Injection in Excel
-  const sanitizeCsvCell = (val: any) => {
-    let str = String(val ?? '');
-    if (/^[=\+\-@]/.test(str)) {
-      str = "'" + str;
-    }
-    return `"${str.replace(/"/g, '""')}"`;
-  };
-
   // Export to CSV with structured question sub-category columns
   const handleExportCSV = async () => {
     setIsExporting(true);
@@ -400,23 +392,18 @@ export function AdminFeedbackTab() {
 
         const nrHeaders = ['Player ID', 'Participant Name', 'Registered Mobile', 'Sport', 'Registered On'];
         const nrRows = pendingItems.map((p) => [
-          sanitizeCsvCell(p.id),
-          sanitizeCsvCell(p.full_name || ''),
-          sanitizeCsvCell(p.mobile || ''),
-          sanitizeCsvCell(p.sport_id || 'Cricket'),
-          sanitizeCsvCell(p.submitted_at ? formatDateTimeIST(p.submitted_at) : ''),
+          p.id,
+          p.full_name || '',
+          p.mobile || '',
+          p.sport_id || 'Cricket',
+          p.submitted_at ? formatDateTimeIST(p.submitted_at) : '',
         ]);
 
-        const nrCsvContent = '\uFEFF' + [nrHeaders.join(','), ...nrRows.map((r) => r.join(','))].join('\n');
-        const nrBlob = new Blob([nrCsvContent], { type: 'text/csv;charset=utf-8;' });
-        const nrUrl = URL.createObjectURL(nrBlob);
-        const nrLink = document.createElement('a');
-        nrLink.href = nrUrl;
-        nrLink.setAttribute('download', `RPL_Pending_Feedback_FollowUp_${new Date().toISOString().slice(0, 10)}.csv`);
-        document.body.appendChild(nrLink);
-        nrLink.click();
-        document.body.removeChild(nrLink);
-        URL.revokeObjectURL(nrUrl);
+        exportTableToCSV(
+          nrHeaders,
+          nrRows,
+          `RPL_Pending_Feedback_FollowUp_${new Date().toISOString().slice(0, 10)}.csv`
+        );
         return;
       }
 
@@ -507,69 +494,61 @@ export function AdminFeedbackTab() {
         const teamNote = parts[1] || '';
 
         return [
-          sanitizeCsvCell(f.id),
-          sanitizeCsvCell(f.form_type === 'rpl_event' ? 'Season 9 Main Event' : 'Auction Day'),
-          sanitizeCsvCell(formatDateTimeIST(f.created_at)),
-          sanitizeCsvCell(f.full_name || ''),
-          sanitizeCsvCell(f.mobile || ''),
-          sanitizeCsvCell(f.overall_rating || ''),
-          sanitizeCsvCell(isCriticalFeedback(f) ? 'YES (Critical)' : 'No'),
-          sanitizeCsvCell(Array.isArray(meta.sports_labels) ? meta.sports_labels.join(', ') : ''),
+          f.id,
+          f.form_type === 'rpl_event' ? 'Season 9 Main Event' : 'Auction Day',
+          formatDateTimeIST(f.created_at),
+          f.full_name || '',
+          f.mobile || '',
+          f.overall_rating || '',
+          isCriticalFeedback(f) ? 'YES (Critical)' : 'No',
+          Array.isArray(meta.sports_labels) ? meta.sports_labels.join(', ') : '',
           // Tournament
-          sanitizeCsvCell(t.officiating ?? t.umpiring ?? ''),
-          sanitizeCsvCell(t.ground ?? ''),
-          sanitizeCsvCell(t.schedule ?? ''),
-          sanitizeCsvCell(t.cricket ?? ''),
-          sanitizeCsvCell(t.cricket_women ?? ''),
-          sanitizeCsvCell(t.cricket_kp ?? ''),
-          sanitizeCsvCell(t.football ?? ''),
-          sanitizeCsvCell(t.table_tennis ?? ''),
-          sanitizeCsvCell(t.carrom ?? ''),
+          t.officiating ?? t.umpiring ?? '',
+          t.ground ?? '',
+          t.schedule ?? '',
+          t.cricket ?? '',
+          t.cricket_women ?? '',
+          t.cricket_kp ?? '',
+          t.football ?? '',
+          t.table_tennis ?? '',
+          t.carrom ?? '',
           // Opening Ceremony
-          sanitizeCsvCell(isOpeningNA ? 'Did Not Attend' : 'Attended'),
-          sanitizeCsvCell(isOpeningNA ? 'N/A' : (o.hosting ?? '')),
-          sanitizeCsvCell(isOpeningNA ? 'N/A' : (o.sound ?? '')),
-          sanitizeCsvCell(isOpeningNA ? 'N/A' : (o.av_visuals ?? '')),
-          sanitizeCsvCell(isOpeningNA ? 'N/A' : (o.program ?? '')),
-          sanitizeCsvCell(isOpeningNA ? 'N/A' : (o.costumes ?? '')),
+          isOpeningNA ? 'Did Not Attend' : 'Attended',
+          isOpeningNA ? 'N/A' : (o.hosting ?? ''),
+          isOpeningNA ? 'N/A' : (o.sound ?? ''),
+          isOpeningNA ? 'N/A' : (o.av_visuals ?? ''),
+          isOpeningNA ? 'N/A' : (o.program ?? ''),
+          isOpeningNA ? 'N/A' : (o.costumes ?? ''),
           // Hospitality
-          sanitizeCsvCell(h.accommodation ?? h.stay ?? ''),
-          sanitizeCsvCell(h.food_catering ?? h.dining ?? ''),
-          sanitizeCsvCell(h.transport ?? ''),
-          sanitizeCsvCell(h.support ?? ''),
+          h.accommodation ?? h.stay ?? '',
+          h.food_catering ?? h.dining ?? '',
+          h.transport ?? '',
+          h.support ?? '',
           // Jersey
-          sanitizeCsvCell(j.jersey_fit ?? ''),
-          sanitizeCsvCell(j.jersey_quality ?? ''),
-          sanitizeCsvCell(j.cap_quality ?? j.caps ?? ''),
+          j.jersey_fit ?? '',
+          j.jersey_quality ?? '',
+          j.cap_quality ?? j.caps ?? '',
           // Closing Ceremony
-          sanitizeCsvCell(isClosingNA ? 'Did Not Attend' : 'Attended'),
-          sanitizeCsvCell(closingScore),
+          isClosingNA ? 'Did Not Attend' : 'Attended',
+          closingScore,
           // Auction
-          sanitizeCsvCell(f.form_type === 'auction_day' ? (r.food ?? '') : ''),
-          sanitizeCsvCell(f.form_type === 'auction_day' ? (r.venue ?? '') : ''),
-          sanitizeCsvCell(f.form_type === 'auction_day' ? (r.ambience ?? '') : ''),
-          sanitizeCsvCell(f.form_type === 'auction_day' ? (r.ceremony ?? '') : ''),
-          sanitizeCsvCell(f.form_type === 'auction_day' ? (r.hospitality ?? '') : ''),
+          f.form_type === 'auction_day' ? (r.food ?? '') : '',
+          f.form_type === 'auction_day' ? (r.venue ?? '') : '',
+          f.form_type === 'auction_day' ? (r.ambience ?? '') : '',
+          f.form_type === 'auction_day' ? (r.ceremony ?? '') : '',
+          f.form_type === 'auction_day' ? (r.hospitality ?? '') : '',
           // Text
-          sanitizeCsvCell(mainFeedback),
-          sanitizeCsvCell(teamNote),
-          sanitizeCsvCell(f.wow_moment || ''),
+          mainFeedback,
+          teamNote,
+          f.wow_moment || '',
         ];
       });
 
-      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute(
-        'download',
+      exportTableToCSV(
+        headers,
+        rows,
         `RPL_Feedback_Structured_Export_${formFilter}_${new Date().toISOString().slice(0, 10)}.csv`
       );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Failed to export feedback CSV:', err);
     } finally {

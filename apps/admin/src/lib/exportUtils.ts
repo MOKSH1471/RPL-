@@ -16,12 +16,40 @@ function downloadCSV(csvContent: string, fileName: string) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
-function escapeCSV(val: any): string {
+/**
+ * Escapes a single CSV cell and guards against spreadsheet formula injection (=, +, -, @).
+ */
+export function escapeCSV(val: any): string {
   if (val === undefined || val === null) return '""';
-  const str = String(val).replace(/"/g, '""');
-  return `"${str}"`;
+  let str = String(val);
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && str !== '-' && !/^-\d+(\.\d+)?$/.test(str))) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Shared CSV table exporter: centralizes UTF-8 BOM download, formula-safe cell escaping,
+ * and automatic `Sr No` numbering (enabled by default).
+ */
+export function exportTableToCSV(
+  headers: string[],
+  rows: any[][],
+  fileName: string,
+  options: { includeSrNo?: boolean; footerRows?: any[][] } = {}
+) {
+  const { includeSrNo = true, footerRows = [] } = options;
+  const finalHeaders = includeSrNo ? ['Sr No', ...headers] : headers;
+  const dataLines = rows.map((row, idx) => {
+    const cells = includeSrNo ? [idx + 1, ...row] : row;
+    return cells.map(escapeCSV).join(',');
+  });
+  const footerLines = footerRows.map((row) => row.map(escapeCSV).join(','));
+  const csvContent = [finalHeaders.map(escapeCSV).join(','), ...dataLines, ...footerLines].join('\n');
+  downloadCSV(csvContent, fileName);
 }
 
 // Convert Google Drive view URL to direct high-res image stream
@@ -42,6 +70,7 @@ export function getDriveDirectImageUrl(url?: string): string {
 // 1. Export Master Registrations Sheet (Includes full historical active & archived records)
 export function exportMasterRegistrations(registrations: any[]) {
   const headers = [
+    'Sr No',
     'Registration ID',
     'Record Status',
     'Participant Type',
@@ -76,7 +105,7 @@ export function exportMasterRegistrations(registrations: any[]) {
     'Archived At',
   ];
 
-  const rows = registrations.map((r) => {
+  const rows = registrations.map((r, idx) => {
     const gen = r.general_details || {};
     const sports = Array.isArray(gen.selectedSports) ? gen.selectedSports.join(', ') : '';
     const isArchived = Boolean(r.is_archived || gen.isArchived);
@@ -102,6 +131,7 @@ export function exportMasterRegistrations(registrations: any[]) {
         : (gen.nostalgiaSport || gen.nostalgia_sport || '-'));
 
     return [
+      idx + 1,
       escapeCSV(r.id),
       escapeCSV(isArchived ? 'ARCHIVED' : 'ACTIVE'),
       escapeCSV(participantType),
@@ -207,9 +237,20 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     'Centre',
     'Gender',
     'Payment Status',
+    'Tags',
     'Sport Questions & Details',
     ...(isCricketSport
-      ? ['S6-S8 Matches', 'S6-S8 Runs', 'S6-S8 Bat Avg', 'S6-S8 Bat SR', 'S6-S8 Wickets', 'S6-S8 Bowl Eco', 'S6-S8 Catches']
+      ? [
+          'S6-S8 Matches',
+          'S6-S8 Runs',
+          'S6-S8 Bat Avg',
+          'S6-S8 Bat SR',
+          'S6-S8 Wickets',
+          'S6-S8 Bowl Eco',
+          'S6-S8 Bowl Avg',
+          'S6-S8 Bowl SR',
+          'S6-S8 Catches',
+        ]
       : []),
   ];
 
@@ -251,6 +292,7 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
         .join(' | ');
 
     const hist = isCricketSport ? getHistoricalCricketStats(r) : null;
+    const playerTags = getPlayerTags(r).join(', ');
 
     return [
       idx + 1,
@@ -259,6 +301,7 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
       escapeCSV(normalizeCentreName(gen.centre, '')),
       escapeCSV(gen.gender || ''),
       escapeCSV((r.payment_status || 'pending').toUpperCase()),
+      escapeCSV(playerTags),
       escapeCSV(formattedDetails || 'Standard Entry'),
       ...(isCricketSport
         ? [
@@ -268,6 +311,8 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
             hist?.batting?.sr ?? '-',
             hist?.bowling?.wickets ?? '-',
             hist?.bowling?.eco ?? '-',
+            hist?.bowling?.avg ?? '-',
+            hist?.bowling?.sr ?? '-',
             hist?.fielding?.catches ?? '-',
           ]
         : []),
@@ -282,8 +327,8 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
 export function exportNostalgiaGamesSheet(registrations: any[]) {
   const gamesList = [
     'Lemon & Spoon Race with Book Balancing',
-    'Relay Race',
-    'Ring Race',
+    'Palat! Sprints',
+    '3-Legged Race',
     'Skipping Competition',
     'Duckwalk Race',
   ];
@@ -298,8 +343,8 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
     'Payment Status',
     'Selected Games',
     'Lemon & Spoon',
-    'Relay Race',
-    'Ring Race',
+    'Palat! Sprints',
+    '3-Legged Race',
     'Skipping Competition',
     'Duckwalk Race',
   ];
@@ -320,11 +365,17 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
     const sports = Array.isArray(gen.selectedSports) ? gen.selectedSports : [];
     const isSpectator = gen.registrationType === 'spectator' || sports.includes('spectator') || r.sport_id === 'spectator';
     const raw = gen.nostalgiaSport || gen.nostalgia_sport || r.sport_answers?.['90s-nostalgia']?.sport;
-    const selectedGames = Array.isArray(raw)
+    const rawSelectedGames = Array.isArray(raw)
       ? raw.map((s: any) => String(s).trim()).filter(Boolean)
       : raw && raw !== 'None'
         ? String(raw).split(',').map((s) => s.trim()).filter(Boolean)
         : [];
+    const selectedGames = rawSelectedGames.map((g: string) => {
+      const low = g.toLowerCase();
+      if (low === 'ring race' || low === 'ring') return '3-Legged Race';
+      if (low === 'relay race' || low === 'relay') return 'Palat! Sprints';
+      return g;
+    });
     const selectedLower = selectedGames.map((g) => g.toLowerCase());
 
     return [
@@ -384,6 +435,7 @@ export function exportAccommodationGateList(accommodationList: any[]) {
 // 5. Export Razorpay Transactions & Financial Audit Ledger
 export function exportTransactionsLedger(transactions: any[]) {
   const headers = [
+    'Sr No',
     'Transaction ID',
     'Razorpay Order ID',
     'Payment ID / UPI Ref',
@@ -398,7 +450,8 @@ export function exportTransactionsLedger(transactions: any[]) {
     'Updated At',
   ];
 
-  const rows = transactions.map((t) => [
+  const rows = transactions.map((t, idx) => [
+    idx + 1,
     t.id,
     escapeCSV(t.razorpay_order_id),
     escapeCSV(t.upi_ref),
@@ -483,6 +536,7 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
   const report = computeTeamJerseyReport(teams, registrations);
 
   const headers = [
+    'Sr No',
     'Team Name',
     'Category / League',
     'Player Full Name',
@@ -496,13 +550,16 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
   ];
 
   const rows: string[] = [];
+  let srNo = 0;
   report.teamBreakdowns.forEach((b) => {
     if (b.players.length === 0) {
-      rows.push([escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-', '-'].join(','));
+      rows.push(['-', escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-', '-'].join(','));
       return;
     }
     b.players.forEach((d) => {
+      srNo += 1;
       rows.push([
+        srNo,
         escapeCSV(b.team.name),
         escapeCSV(b.categoryLabel),
         escapeCSV(d.player.name),
