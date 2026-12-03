@@ -2,7 +2,7 @@
  * Export Utilities for RPL Season 9 Admin Portal
  * Generates formatted CSV / Excel-compatible sheets for downloads.
  */
-import { formatDateTimeIST } from './dateUtils';
+import { formatDateTimeIST, calculateAge } from './dateUtils';
 import { normalizeCentreName } from './centreUtils';
 import { getPlayerTags } from './tagUtils';
 import { getHistoricalCricketStats } from './cricketStatsUtils';
@@ -231,11 +231,11 @@ export function exportJerseyVendorSheet(registrations: any[]) {
 export function exportSportSquadSheet(registrations: any[], sportKey: string, sportTitle: string) {
   const isCricketSport = sportKey === 'cricket' || sportKey === 'womens-sports' || sportKey === 'kaccha-pakka';
   const headers = [
-    'Sr No',
     'Player Name',
     'Mobile',
     'Centre',
     'Gender',
+    ...(isCricketSport ? ['Date of Birth', 'Age', 'Player Photo URL'] : []),
     'Payment Status',
     'Tags',
     'Sport Questions & Details',
@@ -266,7 +266,7 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     return Array.isArray(sports) && sports.includes(sportKey);
   });
 
-  const rows = filtered.map((r, idx) => {
+  const rows = filtered.map((r) => {
     const gen = r.general_details || {};
     const isSpectator = gen.registrationType === 'spectator' || (Array.isArray(gen.selectedSports) && gen.selectedSports.includes('spectator')) || r.sport_id === 'spectator';
     const sportDetails = r.sport_answers?.[sportKey] || {};
@@ -295,14 +295,20 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     const playerTags = getPlayerTags(r).join(', ');
 
     return [
-      idx + 1,
-      escapeCSV(r.full_name),
-      escapeCSV(r.mobile),
-      escapeCSV(normalizeCentreName(gen.centre, '')),
-      escapeCSV(gen.gender || ''),
-      escapeCSV((r.payment_status || 'pending').toUpperCase()),
-      escapeCSV(playerTags),
-      escapeCSV(formattedDetails || 'Standard Entry'),
+      r.full_name,
+      r.mobile,
+      normalizeCentreName(gen.centre, ''),
+      gen.gender || '',
+      ...(isCricketSport
+        ? [
+            gen.dateOfBirth || '',
+            calculateAge(gen.dateOfBirth) ?? '-',
+            r.player_photo_url || '',
+          ]
+        : []),
+      (r.payment_status || 'pending').toUpperCase(),
+      playerTags,
+      formattedDetails || 'Standard Entry',
       ...(isCricketSport
         ? [
             hist?.batting?.matches ?? '-',
@@ -316,11 +322,14 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
             hist?.fielding?.catches ?? '-',
           ]
         : []),
-    ].join(',');
+    ];
   });
 
-  const csvContent = [headers.join(','), ...rows].join('\n');
-  downloadCSV(csvContent, `RPL9_Squad_${sportTitle.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`);
+  exportTableToCSV(
+    headers,
+    rows,
+    `RPL9_Squad_${sportTitle.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`
+  );
 }
 
 /**
