@@ -52,6 +52,7 @@ interface AdminTeamMakerTabProps {
   registrations: any[];
   loading?: boolean;
   onRefresh?: () => void;
+  isSuperAdmin?: boolean;
 }
 
 const COLOR_PRESETS = [
@@ -82,7 +83,7 @@ type PoolPlayer = CricketPlayer & {
   sourceLeagueTag?: 'womens' | 'kaccha-pakka';
 };
 
-export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }: AdminTeamMakerTabProps) {
+export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, isSuperAdmin = false }: AdminTeamMakerTabProps) {
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
   const [selectedLeague, setSelectedLeague] = useState<CricketLeague>('main');
   const [teams, setTeams] = useState<CricketTeam[]>([]);
@@ -316,8 +317,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
       .filter((r) => {
         const isTestEmail = Boolean(r.email && (r.email.endsWith('@example.com') || r.email.endsWith('@test.com')));
         const isArchived = Boolean(r.is_archived || r.general_details?.isArchived || isTestEmail);
-        const isWaitlist = String(r.payment_status || '').toLowerCase() === 'waitlist';
-        if (isArchived || isWaitlist) return false;
+        if (isArchived) return false;
 
         return getPlayerEligibility(r, selectedSport, selectedLeague).eligible;
       })
@@ -1209,7 +1209,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                   otherCricketLeagueMap.get(player.id) ||
                   (player.registrationId ? otherCricketLeagueMap.get(player.registrationId) : undefined);
                 const isDropdownOpen = activeAssignPlayerId === player.id;
-                const isPaymentPending = player.paymentStatus !== 'approved';
+                const isWaitlist = String(player.paymentStatus || '').toLowerCase() === 'waitlist';
+                const isPaymentPending = !isWaitlist && player.paymentStatus !== 'approved';
+                const isBlockedByStatus = (isWaitlist || isPaymentPending) && !isSuperAdmin;
 
                 return (
                   <div
@@ -1217,7 +1219,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                     className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
                       assigned
                         ? 'bg-slate-50/70 border-slate-200/60'
-                        : isPaymentPending
+                        : isBlockedByStatus
                         ? 'bg-slate-50/40 border-slate-200/80 shadow-2xs'
                         : 'bg-white border-slate-200 hover:border-amber-400 shadow-2xs hover:shadow-xs'
                     }`}
@@ -1267,6 +1269,11 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                               title={`Already drafted in: ${otherLeagueTeams.join(', ')}`}
                             >
                               Also in: {otherLeagueTeams.join(', ')}
+                            </span>
+                          )}
+                          {isWaitlist && (
+                            <span className="px-1.5 py-0.2 rounded-md bg-orange-50 text-orange-800 border border-orange-200 font-bold text-[9px] shrink-0">
+                              Waitlist
                             </span>
                           )}
                           {isPaymentPending && (
@@ -1333,8 +1340,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh }:
                             <span>Set Rules First</span>
                           </button>
                         </div>
-                      ) : isPaymentPending ? (
-                        <div title="Payment pending verification — cannot draft into squad until payment is approved">
+                      ) : isBlockedByStatus ? (
+                        <div title={isWaitlist ? 'Waitlisted player — only Super Admin can draft waitlisted players' : 'Payment pending verification — only Super Admin can draft until payment is approved'}>
                           <button
                             type="button"
                             disabled

@@ -509,6 +509,7 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
             registrations={registrations}
             loading={loading}
             onRefresh={loadData}
+            isSuperAdmin={isSuperAdmin}
           />
         )}
 
