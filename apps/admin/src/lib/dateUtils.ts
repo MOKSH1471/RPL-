@@ -90,3 +90,38 @@ export function formatDateIST(
 
   return d.toLocaleDateString('en-IN', defaultOptions);
 }
+
+/**
+ * Calculates exact integer age in years from a DOB string (e.g. "YYYY-MM-DD").
+ * Returns null if the DOB is missing or invalid.
+ */
+export function calculateAge(dobString?: string | null): number | null {
+  if (!dobString || typeof dobString !== 'string') return null;
+  const clean = dobString.trim();
+  if (!clean) return null;
+
+  let birthYear: number;
+  let birthMonth: number;
+  let birthDay: number;
+
+  const isoMatch = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    birthYear = parseInt(isoMatch[1], 10);
+    birthMonth = parseInt(isoMatch[2], 10);
+    birthDay = parseInt(isoMatch[3], 10);
+  } else {
+    const d = new Date(clean);
+    if (isNaN(d.getTime())) return null;
+    birthYear = d.getFullYear();
+    birthMonth = d.getMonth() + 1;
+    birthDay = d.getDate();
+  }
+
+  const now = new Date();
+  let age = now.getFullYear() - birthYear;
+  const monthDiff = now.getMonth() + 1 - birthMonth;
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birthDay)) {
+    age--;
+  }
+  return age >= 0 ? age : null;
+}

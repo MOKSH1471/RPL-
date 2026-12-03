@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { updateRegistration, updatePaymentStatus, toggleArchiveRegistration } from '@/lib/api';
 import { getDriveDirectImageUrl } from '@/lib/exportUtils';
+import { formatDateTimeIST } from '@/lib/dateUtils';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { normalizeCentreName } from '@/lib/centreUtils';
 import { PRESET_PLAYER_TAGS, getPlayerTags, getTagBadgeClass } from '@/lib/tagUtils';
@@ -476,7 +477,7 @@ export function PlayerDetailModal({ player, availableTags, onClose, onRefresh }:
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center space-x-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Payment Proof ({receiptList.length > 1 ? `${receiptList.length} Receipts` : 'Receipt'})</span>
+                  <span>Payment Details</span>
                 </span>
                 {receiptList.length === 1 && (
                   <a
@@ -491,38 +492,82 @@ export function PlayerDetailModal({ player, availableTags, onClose, onRefresh }:
                 )}
               </div>
 
-              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs">
-                <span className="font-semibold text-amber-900">Expected Fee ({calculatedSportsCount} {calculatedSportsCount === 1 ? 'Sport' : 'Sports'}):</span>
-                <span className="font-mono font-black text-amber-900 bg-amber-100/90 px-2.5 py-0.5 rounded border border-amber-300 text-xs">
-                  ₹{calculatedFee.toLocaleString('en-IN')}
-                </span>
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-amber-900">Expected Fee ({calculatedSportsCount} {calculatedSportsCount === 1 ? 'Sport' : 'Sports'}):</span>
+                  <span className="font-mono font-black text-amber-900 bg-amber-100/90 px-2.5 py-0.5 rounded border border-amber-300 text-xs">
+                    ₹{Number(calculatedFee).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-800/90 font-medium">
+                  {isSpectator
+                    ? `${hasStay ? 'With Stay (₹3,000)' : `${spectatorDayCount} Day Pass (₹${spectatorDayFee.toLocaleString('en-IN')})`}${hasTshirt ? ' + T-Shirt (₹500)' : ''}`
+                    : `Base ₹${playerBaseFee.toLocaleString('en-IN')} (${isReturningFamily ? 'Returning Family' : 'New'})${footballJerseyFee > 0 ? ' + Football Kit ₹500' : ''}${gen.extraTshirt === 'Yes' || gen.extra_tshirt === 'Yes' ? ' + Extra T-Shirt ₹500' : ''}`}
+                </p>
               </div>
 
-              {/* UTR Badges */}
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-                <span className="font-semibold text-slate-600 block">Transaction Reference / Gateway ID:</span>
-                {utrList.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {utrList.map((utr, idx) => {
-                      const isRzp = String(utr).startsWith('pay_');
-                      return (
-                        <span
-                          key={idx}
-                          className={`font-mono font-bold px-2 py-0.5 rounded border text-[11px] inline-flex items-center space-x-1 ${isRzp
-                            ? 'bg-blue-50 text-blue-900 border-blue-200 font-bold'
-                            : 'bg-white text-slate-900 border-slate-200'
-                            }`}
-                        >
-                          {isRzp && <span className="text-amber-500">⚡</span>}
-                          {utrList.length > 1 && <span className="text-amber-700 font-extrabold mr-1">#{idx + 1}:</span>}
-                          <span>{isRzp ? `Razorpay: ${utr}` : utr}</span>
-                        </span>
-                      );
-                    })}
+              {/* Consolidated Payment & Submission Details */}
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-500 block">Transaction Reference / Gateway ID</span>
+                  {utrList.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {utrList.map((utr, idx) => {
+                        const isRzp = String(utr).startsWith('pay_');
+                        return (
+                          <span
+                            key={idx}
+                            className={`font-mono font-bold px-2 py-0.5 rounded border text-[11px] inline-flex items-center space-x-1 ${isRzp
+                              ? 'bg-blue-50 text-blue-900 border-blue-200 font-bold'
+                              : 'bg-white text-slate-900 border-slate-200'
+                              }`}
+                          >
+                            {isRzp && <span className="text-amber-500">⚡</span>}
+                            {utrList.length > 1 && <span className="text-amber-700 font-extrabold mr-1">#{idx + 1}:</span>}
+                            <span>{isRzp ? `Razorpay: ${utr}` : utr}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <span className="font-mono text-slate-400 italic text-[11px]">Not Provided</span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
+                  <div>
+                    <span className="text-slate-500 font-semibold block">Payment Method</span>
+                    <span className="font-bold text-slate-800">
+                      {gen.paymentMethod || (utrList.some((u) => String(u).startsWith('pay_')) ? 'Razorpay' : utrList.length > 0 ? 'Direct / Manual' : 'Not Paid')}
+                    </span>
                   </div>
-                ) : (
-                  <span className="font-mono text-slate-400 italic">Not Provided</span>
-                )}
+                  <div>
+                    <span className="text-slate-500 font-semibold block">Submitted At</span>
+                    <span className="font-bold text-slate-800">
+                      {player.submitted_at ? formatDateTimeIST(player.submitted_at) : '-'}
+                    </span>
+                  </div>
+                  {gen.razorpay_order_id && (
+                    <div className="col-span-2">
+                      <span className="text-slate-500 font-semibold block">Razorpay Order ID</span>
+                      <span className="font-mono font-semibold text-slate-700 break-all">{gen.razorpay_order_id}</span>
+                    </div>
+                  )}
+                  {gen.cardNo && (
+                    <div>
+                      <span className="text-slate-500 font-semibold block">Aashray Card No</span>
+                      <span className="font-mono font-bold text-slate-800">{gen.cardNo}</span>
+                    </div>
+                  )}
+                  {(gen.promotedAt || gen.promotedBy) && (
+                    <div>
+                      <span className="text-slate-500 font-semibold block">Waitlist Promoted</span>
+                      <span className="font-bold text-emerald-700">
+                        {gen.promotedBy ? `By ${gen.promotedBy}` : 'Yes'}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
 
 
@@ -572,11 +617,7 @@ export function PlayerDetailModal({ player, availableTags, onClose, onRefresh }:
                     </div>
                   ))}
                 </div>
-              ) : (
-                <div className="p-6 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400">
-                  No receipt screenshot uploaded
-                </div>
-              )}
+              ) : null}
             </div>
           </div>
 

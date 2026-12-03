@@ -251,6 +251,39 @@ export async function fetchRegistrationStatus(): Promise<RegistrationStatusRespo
   return data;
 }
 
+export interface PublicSquadPlayer {
+  id: string;
+  registrationId?: string;
+  name: string;
+  role?: string;
+  battingStyle?: string;
+  bowlingStyle?: string;
+  isCaptain?: boolean;
+  isViceCaptain?: boolean;
+  avatarUrl?: string;
+  centre?: string;
+}
+
+export interface PublicSquadTeam {
+  id: string;
+  name: string;
+  shortName?: string;
+  logoUrl?: string | null;
+  colorCode?: string;
+  sportId?: string;
+  league?: string | null;
+  players: PublicSquadPlayer[];
+}
+
+export async function fetchPublicSquads(): Promise<PublicSquadTeam[]> {
+  const res = await fetch(`${API_BASE_URL}/cricket/teams`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to load squads');
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.teams)) return data.teams;
+  return [];
+}
+
 export async function fetchAdminStats() {
   const res = await fetch(`${API_BASE_URL}/admin/stats`);
   const data = await res.json().catch(() => ({}));

@@ -2,7 +2,7 @@
  * Export Utilities for RPL Season 9 Admin Portal
  * Generates formatted CSV / Excel-compatible sheets for downloads.
  */
-import { formatDateTimeIST } from './dateUtils';
+import { formatDateTimeIST, calculateAge } from './dateUtils';
 import { normalizeCentreName } from './centreUtils';
 import { getPlayerTags } from './tagUtils';
 import { getHistoricalCricketStats } from './cricketStatsUtils';
@@ -86,8 +86,6 @@ export function exportMasterRegistrations(registrations: any[]) {
     'Spectator T-Shirt (+₹500)',
     '90’s Nostalgia Pass',
     'Jersey Size',
-    'Custom Jersey Name',
-    'Preferred Jersey Number',
     'Food Preference',
     'Accommodation Required',
     'Staying Room (Self)',
@@ -99,7 +97,6 @@ export function exportMasterRegistrations(registrations: any[]) {
     'Payment Status',
     'Payment UTR',
     'Player Photo URL',
-    'Payment Receipt URL',
     'Comments / Notes',
     'Submitted At',
     'Archived At',
@@ -147,8 +144,6 @@ export function exportMasterRegistrations(registrations: any[]) {
       escapeCSV(spectatorTshirt),
       escapeCSV(nostalgiaGames),
       escapeCSV(gen.tshirtSize || ''),
-      escapeCSV(gen.customJerseyName || ''),
-      escapeCSV(gen.preferredJerseyNumber || ''),
       escapeCSV(gen.foodPreference || ''),
       escapeCSV(gen.accommodationRequired || 'No'),
       escapeCSV(gen.stayingRoomNumber || ''),
@@ -160,7 +155,6 @@ export function exportMasterRegistrations(registrations: any[]) {
       escapeCSV((r.payment_status || 'pending').toUpperCase()),
       escapeCSV(r.payment_utr || ''),
       escapeCSV(r.player_photo_url || ''),
-      escapeCSV(r.payment_receipt_url || ''),
       escapeCSV(gen.comments || gen.additionalNotes || gen.additional_notes || ''),
       escapeCSV(r.submitted_at ? formatDateTimeIST(r.submitted_at) : ''),
       escapeCSV(r.archived_at || gen.archivedAt || '-'),
@@ -180,7 +174,6 @@ export function exportJerseyVendorSheet(registrations: any[]) {
     'Centre',
     'Jersey Size',
     'Custom Name on Jersey (Back)',
-    'Preferred Number (Back)',
     'Dedicated Football Jersey Kit',
     'Extra T-Shirt',
     'Payment Status',
@@ -216,7 +209,6 @@ export function exportJerseyVendorSheet(registrations: any[]) {
       escapeCSV(normalizeCentreName(gen.centre, '')),
       escapeCSV(gen.tshirtSize || 'L'),
       escapeCSV(gen.customJerseyName || r.full_name.toUpperCase()),
-      escapeCSV(gen.preferredJerseyNumber || '-'),
       escapeCSV(footballKitStr),
       escapeCSV(extraTshirtStr),
       escapeCSV((r.payment_status || 'pending').toUpperCase()),
@@ -231,11 +223,11 @@ export function exportJerseyVendorSheet(registrations: any[]) {
 export function exportSportSquadSheet(registrations: any[], sportKey: string, sportTitle: string) {
   const isCricketSport = sportKey === 'cricket' || sportKey === 'womens-sports' || sportKey === 'kaccha-pakka';
   const headers = [
-    'Sr No',
     'Player Name',
     'Mobile',
     'Centre',
     'Gender',
+    ...(isCricketSport ? ['Date of Birth', 'Age', 'Player Photo URL'] : []),
     'Payment Status',
     'Tags',
     'Sport Questions & Details',
@@ -266,7 +258,7 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     return Array.isArray(sports) && sports.includes(sportKey);
   });
 
-  const rows = filtered.map((r, idx) => {
+  const rows = filtered.map((r) => {
     const gen = r.general_details || {};
     const isSpectator = gen.registrationType === 'spectator' || (Array.isArray(gen.selectedSports) && gen.selectedSports.includes('spectator')) || r.sport_id === 'spectator';
     const sportDetails = r.sport_answers?.[sportKey] || {};
@@ -295,14 +287,20 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     const playerTags = getPlayerTags(r).join(', ');
 
     return [
-      idx + 1,
-      escapeCSV(r.full_name),
-      escapeCSV(r.mobile),
-      escapeCSV(normalizeCentreName(gen.centre, '')),
-      escapeCSV(gen.gender || ''),
-      escapeCSV((r.payment_status || 'pending').toUpperCase()),
-      escapeCSV(playerTags),
-      escapeCSV(formattedDetails || 'Standard Entry'),
+      r.full_name,
+      r.mobile,
+      normalizeCentreName(gen.centre, ''),
+      gen.gender || '',
+      ...(isCricketSport
+        ? [
+            gen.dateOfBirth || '',
+            calculateAge(gen.dateOfBirth) ?? '-',
+            r.player_photo_url || '',
+          ]
+        : []),
+      (r.payment_status || 'pending').toUpperCase(),
+      playerTags,
+      formattedDetails || 'Standard Entry',
       ...(isCricketSport
         ? [
             hist?.batting?.matches ?? '-',
@@ -316,11 +314,14 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
             hist?.fielding?.catches ?? '-',
           ]
         : []),
-    ].join(',');
+    ];
   });
 
-  const csvContent = [headers.join(','), ...rows].join('\n');
-  downloadCSV(csvContent, `RPL9_Squad_${sportTitle.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`);
+  exportTableToCSV(
+    headers,
+    rows,
+    `RPL9_Squad_${sportTitle.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`
+  );
 }
 
 /**
@@ -495,7 +496,6 @@ export function exportKitDistributionSheet(registrations: any[]) {
     'Payment Status',
     'Jersey Size',
     'Jersey Name Back',
-    'Jersey Number',
     'Food Preference',
     'Accommodation Status',
     '[ ] Kit Handed Over',
@@ -528,7 +528,6 @@ export function exportKitDistributionSheet(registrations: any[]) {
       escapeCSV((r.payment_status || 'pending').toUpperCase()),
       escapeCSV(gen.tshirtSize || 'L'),
       escapeCSV(gen.customJerseyName || r.full_name?.toUpperCase() || ''),
-      escapeCSV(gen.preferredJerseyNumber || '-'),
       escapeCSV(gen.foodPreference || 'Regular'),
       escapeCSV(stay),
       escapeCSV('[   ]'),
@@ -558,7 +557,6 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
     'Centre',
     'Jersey Size',
     'Custom Name on Back',
-    'Jersey Number',
     'Personal Extra T-Shirt',
     'Cross-Team (+Kit)',
   ];
@@ -567,7 +565,7 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
   let srNo = 0;
   report.teamBreakdowns.forEach((b) => {
     if (b.players.length === 0) {
-      rows.push(['-', escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-', '-'].join(','));
+      rows.push(['-', escapeCSV(b.team.name), escapeCSV(b.categoryLabel), '(No Players Drafted)', '-', '-', '-', '-', '-', '-'].join(','));
       return;
     }
     b.players.forEach((d) => {
@@ -581,7 +579,6 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
         escapeCSV(d.player.centre || '-'),
         escapeCSV(d.size),
         escapeCSV(d.customJerseyName),
-        escapeCSV(d.preferredJerseyNumber),
         escapeCSV(d.hasExtraTshirt ? 'YES (+1 Personal)' : 'NO'),
         escapeCSV(d.otherTeams.length > 0 ? `YES (Also in: ${d.otherTeams.join(', ')})` : 'NO'),
       ].join(','));

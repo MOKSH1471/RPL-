@@ -14,6 +14,7 @@ import { TermsPage } from '@/components/pages/TermsPage';
 import { FAQPage } from '@/components/pages/FAQPage';
 import { RulesPage } from '@/components/pages/RulesPage';
 import { SchedulePage } from '@/components/pages/SchedulePage';
+import { SquadsPage } from '@/components/pages/SquadsPage';
 import { FeedbackPage } from '@/components/pages/FeedbackPage';
 import { AuctionFeedbackPage } from '@/components/pages/AuctionFeedbackPage';
 import { ScorecardPage } from '@/components/scorecard/ScorecardPage';
@@ -26,7 +27,7 @@ import { LeagueType } from '@/types';
 import { warmUpBackend } from '@/lib/api';
 
 export function App() {
-  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'feedback' | 'auction-feedback'>('home');
+  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'feedback' | 'auction-feedback'>('home');
   const [selectedLeague, setSelectedLeague] = useState<LeagueType>('cricket');
   const [showIntro, setShowIntro] = useState(true);
   const [isCheckStatusOpen, setIsCheckStatusOpen] = useState(false);
@@ -93,6 +94,16 @@ export function App() {
         hash === '#rules-regulations'
       ) {
         setCurrentPage('rules');
+        setShowIntro(false);
+      } else if (
+        path === '/squad' ||
+        path.startsWith('/squad') ||
+        hash === '#/squad' ||
+        hash === '#squad' ||
+        hash === '#/squads' ||
+        hash === '#squads'
+      ) {
+        setCurrentPage('squad');
         setShowIntro(false);
       } else if (
         path === '/schedule' ||
@@ -236,6 +247,16 @@ export function App() {
   if (currentPage === 'rules' && isAdminPreview) {
     return (
       <RulesPage
+        onBackToHome={handleBackToHome}
+        onRegisterClick={handleRegisterClick}
+        onCheckPassClick={() => setIsCheckStatusOpen(true)}
+      />
+    );
+  }
+
+  if (currentPage === 'squad') {
+    return (
+      <SquadsPage
         onBackToHome={handleBackToHome}
         onRegisterClick={handleRegisterClick}
         onCheckPassClick={() => setIsCheckStatusOpen(true)}
