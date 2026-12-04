@@ -1884,7 +1884,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       return;
     }
 
-    if (isExistingPlayerRegistration && isFormEditingLocked) {
+    if (isExistingPlayerRegistration && isFormEditingLocked && String(existingPaymentStatus || '').toLowerCase() !== 'pending') {
       alert('Registration edits are currently closed. Your entry is locked — please contact the Organizing Committee at +91 9321001499 if you need any changes.');
       return;
     }
@@ -2286,20 +2286,29 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
             </div>
           )}
 
-          {isExistingPlayerRegistration && isFormEditingLocked && (
+          {isExistingPlayerRegistration && isFormEditingLocked && String(existingPaymentStatus || '').toLowerCase() !== 'pending' && (
             <div className="mb-6 p-4 sm:p-5 rounded-3xl bg-rose-50 border-2 border-rose-200 shadow-sm flex items-start gap-3.5 text-left animate-in fade-in slide-in-from-top-3 duration-400">
               <div className="w-10 h-10 rounded-2xl bg-rose-100 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0 mt-0.5">
                 <Lock className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-200 text-rose-900 text-[10px] font-black uppercase tracking-wider">
-                  <span>Registration Edits Locked</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-200 text-rose-900 text-[10px] font-black uppercase tracking-wider">
+                    <span>Registration Edits Locked</span>
+                  </div>
+                  {existingPaymentStatus === 'waitlist' && (
+                    <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black uppercase tracking-wider">
+                      <span>Status: On Waitlist</span>
+                    </div>
+                  )}
                 </div>
                 <h4 className="font-black text-slate-900 text-base">
                   Welcome back, {getValues('fullName') || 'Participant'}!
                 </h4>
                 <p className="text-xs sm:text-sm text-rose-950 font-medium leading-relaxed">
-                  Editing of submitted registrations is currently closed. Your entry is safely recorded — if you need any changes, please contact the Organizing Committee at{' '}
+                  {existingPaymentStatus === 'waitlist'
+                    ? 'Your entry is currently on the RPL Season 9 Waitlist, and editing is closed — payment will unlock automatically once the Organizing Committee promotes your slot. If you need any changes, please contact '
+                    : 'Editing of submitted registrations is currently closed. Your entry is safely recorded — if you need any changes, please contact the Organizing Committee at '}
                   <a href="tel:+919321001499" className="font-bold text-rose-800 underline hover:text-rose-950">
                     +91 9321001499
                   </a>{' '}
@@ -2318,7 +2327,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
             </div>
           )}
 
-          {isExistingPlayerRegistration && existingPaymentStatus === 'waitlist' && (
+          {isExistingPlayerRegistration && !isFormEditingLocked && existingPaymentStatus === 'waitlist' && (
             <div className="mb-6 p-4 sm:p-5 rounded-3xl bg-amber-50 border border-amber-300 shadow-sm flex items-start gap-3.5 text-left">
               <div className="w-10 h-10 rounded-2xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
                 <Clock className="w-5 h-5" />
@@ -2331,7 +2340,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   Welcome back, {getValues('fullName') || 'Participant'}!
                 </h4>
                 <p className="text-xs text-slate-700 font-medium leading-relaxed">
-                  Your entry is currently on the RPL Season 9 Waitlist. You can update your details below anytime — payment will unlock automatically once the Organizing Committee promotes your slot.
+                  {isFormEditingLocked
+                    ? 'Your entry is currently on the RPL Season 9 Waitlist. Editing is currently closed — payment will unlock automatically once the Organizing Committee promotes your slot.'
+                    : 'Your entry is currently on the RPL Season 9 Waitlist. You can update your details below anytime — payment will unlock automatically once the Organizing Committee promotes your slot.'}
                 </p>
               </div>
             </div>
@@ -2349,7 +2360,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   Welcome back, {getValues('fullName') || 'Player'}!
                 </h4>
                 <p className="text-xs text-slate-600 font-medium">
-                  Your registration details are saved in the system. Complete payment to activate your official pass.
+                  {isFormEditingLocked
+                    ? 'Registration edits are closed — your saved details are locked. Complete your pending payment below to activate your official pass.'
+                    : 'Your registration details are saved in the system. Complete payment to activate your official pass.'}
                 </p>
               </div>
               <button
@@ -4969,7 +4982,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     (!isExistingPlayerRegistration && activeModeUI === 'waitlist') ||
                     (isExistingPlayerRegistration && String(existingPaymentStatus || '').toLowerCase() === 'waitlist');
                   const isClosedUI = !isExistingPlayerRegistration && activeModeUI === 'closed';
-                  const isEditLockedUI = isExistingPlayerRegistration && isFormEditingLocked;
+                  const isEditLockedUI = isExistingPlayerRegistration && isFormEditingLocked && String(existingPaymentStatus || '').toLowerCase() !== 'pending';
 
                   return (
                     <div className="pt-4 border-t border-emerald-200/80 space-y-4">

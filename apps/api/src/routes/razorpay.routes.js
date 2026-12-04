@@ -142,16 +142,31 @@ router.post('/razorpay/create-order', async (req, res) => {
       targetRegId = uuidv4();
     }
 
-    // Edit Lock Guardrail: block form-edit payment orders when edits are disabled, while still allowing direct payment for an already-submitted pending entry
-    if (existingReg && req.body.registrationPayload) {
+    // Edit Lock Guardrail: block form-edit payment orders when edits are disabled, while still allowing pending (unpaid) users to pay their saved DB fee only
+    if (existingReg) {
       const regSettings = await getRegistrationSettings();
+      const existingStatusLower = String(existingReg.payment_status || 'pending').toLowerCase();
       if (!regSettings.effective_allow_form_edits) {
-        return res.status(403).json({
-          success: false,
-          code: 'EDITS_DISABLED',
-          error: DEFAULT_EDITS_LOCKED_MESSAGE,
-          registrationId: targetRegId,
-        });
+        if (existingStatusLower !== 'pending') {
+          return res.status(403).json({
+            success: false,
+            code: 'EDITS_DISABLED',
+            error: DEFAULT_EDITS_LOCKED_MESSAGE,
+            registrationId: targetRegId,
+          });
+        }
+        // Pending user paying while edits are locked: strictly use saved DB fee and ignore any modified form fields
+        try {
+          const prevGen = typeof existingReg.general_details === 'string'
+            ? JSON.parse(existingReg.general_details)
+            : (existingReg.general_details || {});
+          const savedFee = Number(prevGen.incrementalFee || prevGen.calculatedFee || prevGen.totalAmount || 0);
+          if (savedFee > 0) {
+            computedFee = savedFee;
+          }
+        } catch (pErr) {
+          logger.warn(`[PENDING FEE LOCK NOTICE] ${pErr.message}`);
+        }
       }
     }
 
@@ -677,13 +692,17 @@ router.post('/razorpay/verify-payment', async (req, res) => {
             prevSports = typeof existingRegs[0].sport_answers === 'string' ? JSON.parse(existingRegs[0].sport_answers) : (existingRegs[0].sport_answers || {});
           } catch (e) { prevSports = {}; }
 
-          const mergedSportAnswers = { ...prevSports, ...cleanSportAnswers };
-          mergedGeneralDetails = { ...prevGeneral, ...cleanGeneralDetails };
-          let allSelectedSports = Array.from(new Set([
-            ...(Array.isArray(prevGeneral.selectedSports) ? prevGeneral.selectedSports : []),
-            ...(Array.isArray(cleanGeneralDetails.selectedSports) ? cleanGeneralDetails.selectedSports : []),
-            ...Object.keys(mergedSportAnswers),
-          ]));
+          const regSettingsVerify = await getRegistrationSettings();
+          const editsLockedOnVerify = !regSettingsVerify.effective_allow_form_edits;
+          const mergedSportAnswers = editsLockedOnVerify ? prevSports : { ...prevSports, ...cleanSportAnswers };
+          mergedGeneralDetails = editsLockedOnVerify ? { ...prevGeneral } : { ...prevGeneral, ...cleanGeneralDetails };
+          let allSelectedSports = editsLockedOnVerify
+            ? (Array.isArray(prevGeneral.selectedSports) ? prevGeneral.selectedSports : Object.keys(prevSports))
+            : Array.from(new Set([
+                ...(Array.isArray(prevGeneral.selectedSports) ? prevGeneral.selectedSports : []),
+                ...(Array.isArray(cleanGeneralDetails.selectedSports) ? cleanGeneralDetails.selectedSports : []),
+                ...Object.keys(mergedSportAnswers),
+              ]));
           if (isSpectator) {
             allSelectedSports = ['spectator'];
           } else {
