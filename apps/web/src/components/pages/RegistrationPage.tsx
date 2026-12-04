@@ -2360,7 +2360,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   Welcome back, {getValues('fullName') || 'Player'}!
                 </h4>
                 <p className="text-xs text-slate-600 font-medium">
-                  Your registration details are saved in the system. Complete payment to activate your official pass.
+                  {isFormEditingLocked
+                    ? 'Registration edits are closed — your saved details are locked. Complete your pending payment below to activate your official pass.'
+                    : 'Your registration details are saved in the system. Complete payment to activate your official pass.'}
                 </p>
               </div>
               <button
