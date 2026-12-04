@@ -195,7 +195,8 @@ router.post('/register', async (req, res) => {
 
       if (existingRegs.length > 0) {
         const regSettings = await getRegistrationSettings();
-        if (!regSettings.effective_allow_form_edits) {
+        const existingStatusLower = String(existingRegs[0].payment_status || 'pending').toLowerCase();
+        if (!regSettings.effective_allow_form_edits && existingStatusLower !== 'pending') {
           await connection.rollback();
           connection.release();
           return res.status(403).json({

@@ -142,10 +142,11 @@ router.post('/razorpay/create-order', async (req, res) => {
       targetRegId = uuidv4();
     }
 
-    // Edit Lock Guardrail: block form-edit payment orders when edits are disabled, while still allowing direct payment for an already-submitted pending entry
+    // Edit Lock Guardrail: block form-edit payment orders when edits are disabled, while still allowing pending (unpaid) users to complete payment
     if (existingReg && req.body.registrationPayload) {
       const regSettings = await getRegistrationSettings();
-      if (!regSettings.effective_allow_form_edits) {
+      const existingStatusLower = String(existingReg.payment_status || 'pending').toLowerCase();
+      if (!regSettings.effective_allow_form_edits && existingStatusLower !== 'pending') {
         return res.status(403).json({
           success: false,
           code: 'EDITS_DISABLED',
