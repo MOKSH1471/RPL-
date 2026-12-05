@@ -23,6 +23,7 @@ export interface CricketPlayer {
   paymentStatus?: string;
   gender?: string;
   tags?: string[];
+  soldPrice?: number | null;
 }
 
 export type CricketLeague = 'main' | 'womens' | 'kaccha-pakka';
@@ -57,8 +58,10 @@ export interface CricketTeam {
   shortName: string;
   colorCode: string;
   logoUrl?: string;
+  groupName?: string;
   sportId?: string;
   league?: CricketLeague | string | null;
+  totalPurse?: number | null;
   players: CricketPlayer[];
 }
 
@@ -154,7 +157,18 @@ export interface CricketMatch {
   matchNumber: number;
   stage: string;
   venue: string;
+  scheduledAt?: string;
   oversPerSide: number;
+  sportConfig?: {
+    halfDurationMins?: number;
+    allowPenalties?: boolean;
+    bestOfSets?: 3 | 5;
+    matchType?: 'Singles' | 'Doubles' | 'Team Tie';
+    pointsPerSet?: number;
+    carromType?: 'Singles' | 'Doubles';
+    targetPoints?: number;
+    maxBoards?: number;
+  };
   teamA: CricketTeam;
   teamB: CricketTeam;
   tossWinnerId: string;

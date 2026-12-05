@@ -11,6 +11,8 @@ import {
   Plus,
   Play,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   CricketMatch,
@@ -34,6 +36,9 @@ import {
   fetchCricketMatchesFromDb,
   syncMatchToDb,
   deleteMatchFromDb,
+  fetchAuctionSpotlightState,
+  saveSchedulePublished,
+  saveScorecardPublished,
 } from '@/lib/cricketApi';
 import { ScorerHeader } from './ScorerHeader';
 import { CreaseCard } from './CreaseCard';
@@ -62,6 +67,30 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
   const [matchesList, setMatchesList] = useState<CricketMatch[]>(() => loadMatchesList());
   const [hasLoadedFromDb, setHasLoadedFromDb] = useState(false);
   const [viewMode, setViewMode] = useState<'scoring' | 'hub' | 'wizard'>(initialView);
+  const [hubSportFilter, setHubSportFilter] = useState<'all' | 'cricket' | 'football' | 'table-tennis' | 'carrom'>('all');
+  const [schedulePublished, setSchedulePublished] = useState<boolean>(false);
+  const [scorecardPublished, setScorecardPublished] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetchAuctionSpotlightState().then((st) => {
+      setSchedulePublished(st.schedulePublished);
+      setScorecardPublished(st.scorecardPublished);
+    });
+  }, []);
+
+  const handleToggleSchedulePublished = async () => {
+    const next = !schedulePublished;
+    setSchedulePublished(next);
+    const saved = await saveSchedulePublished(next);
+    setSchedulePublished(saved);
+  };
+
+  const handleToggleScorecardPublished = async () => {
+    const next = !scorecardPublished;
+    setScorecardPublished(next);
+    const saved = await saveScorecardPublished(next);
+    setScorecardPublished(saved);
+  };
   const [activeTab, setActiveTab] = useState<'scorer' | 'scorecard' | 'log'>('scorer');
 
   // Prevent scorecard admins from accessing the fixture wizard directly
@@ -983,6 +1012,38 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             {!isScorecardAdmin && (
               <button
                 type="button"
+                onClick={handleToggleSchedulePublished}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                  schedulePublished
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
+                }`}
+                title="Toggle whether live/upcoming scheduled matches are shown on public /schedule page (OFF keeps default static schedule)"
+              >
+                {schedulePublished ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                <span>/schedule: {schedulePublished ? 'LIVE' : 'OFF'}</span>
+              </button>
+            )}
+
+            {!isScorecardAdmin && (
+              <button
+                type="button"
+                onClick={handleToggleScorecardPublished}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                  scorecardPublished
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
+                }`}
+                title="Toggle whether live scorecards are shown on public /scorecard page (OFF shows Unlocks Post-Auction)"
+              >
+                {scorecardPublished ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                <span>/scorecard: {scorecardPublished ? 'LIVE' : 'OFF'}</span>
+              </button>
+            )}
+
+            {!isScorecardAdmin && (
+              <button
+                type="button"
                 onClick={() => setViewMode('wizard')}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center space-x-1.5 transition-colors cursor-pointer ${
                   viewMode === 'wizard'
@@ -1053,8 +1114,46 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
         {/* VIEW 2: MATCH HUB */}
         {viewMode === 'hub' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs">
+              {[
+                { id: 'all' as const, label: 'All Sports' },
+                { id: 'cricket' as const, label: '🏏 Cricket' },
+                { id: 'football' as const, label: '⚽ Football' },
+                { id: 'table-tennis' as const, label: '🏓 Table Tennis' },
+                { id: 'carrom' as const, label: '🎯 Carrom' },
+              ].map((sp) => {
+                const count =
+                  sp.id === 'all'
+                    ? matchesList.length
+                    : matchesList.filter((m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id).length;
+                const active = hubSportFilter === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setHubSportFilter(sp.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>{sp.label}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${active ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
           <MatchHub
-            matches={matchesList}
+            matches={
+              hubSportFilter === 'all'
+                ? matchesList
+                : matchesList.filter((m) => (m.teamA?.sportId || 'cricket').toLowerCase() === hubSportFilter)
+            }
             activeMatchId={match.id}
             isScorecardAdmin={isScorecardAdmin}
             onSelectMatch={(selected) => {
@@ -1077,6 +1176,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             onResetMatch={handleResetSingleMatch}
             onDeleteMatch={handleDeleteMatch}
           />
+          </div>
         )}
 
         {/* VIEW 3: LIVE BALL-BY-BALL SCORER */}

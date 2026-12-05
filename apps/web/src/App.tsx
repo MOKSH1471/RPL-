@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { fetchAuctionSpotlight } from '@/lib/api';
 import { MeshGradient } from '@/components/ui/MeshGradient';
 import { IntroSplash } from '@/components/ui/IntroSplash';
 import { Navbar } from '@/components/layout/Navbar';
@@ -34,6 +35,29 @@ export function App() {
   const [checkStatusMobile, setCheckStatusMobile] = useState('');
   const [registrationPrefill, setRegistrationPrefill] = useState<any>(null);
   const [isAdminPreview, setIsAdminPreview] = useState<boolean>(() => checkIsAdminPreview());
+  const [scorecardPublished, setScorecardPublished] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    const syncScorecardFlag = () => {
+      fetchAuctionSpotlight().then((res) => {
+        if (active) setScorecardPublished(res.scorecardPublished);
+      });
+    };
+    syncScorecardFlag();
+    const timer = setInterval(syncScorecardFlag, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncScorecardFlag();
+    };
+    window.addEventListener('focus', syncScorecardFlag);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', syncScorecardFlag);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   // Background server spin-up on visit
   useEffect(() => {
@@ -99,6 +123,7 @@ export function App() {
         path === '/squad' ||
         path.startsWith('/squad') ||
         hash === '#/squad' ||
+        hash.startsWith('#/squad?') ||
         hash === '#squad' ||
         hash === '#/squads' ||
         hash === '#squads'
@@ -137,6 +162,7 @@ export function App() {
         path === '/scorecard' ||
         path.startsWith('/scorecard') ||
         hash === '#/scorecard' ||
+        hash.startsWith('#/scorecard?') ||
         hash === '#scorecard' ||
         path === '/matches' ||
         path.startsWith('/matches') ||
@@ -304,16 +330,18 @@ export function App() {
 
       {/* Main Page Layout Container */}
       <div className="relative z-10 w-full max-w-full overflow-x-hidden">
-        <Navbar
-          onRegisterClick={handleRegisterClick}
-          onSpectatorClick={() => handleSelectLeague('spectator')}
-          currentPage={currentPage}
-          onNavigateHome={handleBackToHome}
-          onCheckPassClick={() => setIsCheckStatusOpen(true)}
-          onScorecardClick={handleScorecardClick}
-          onRulesClick={handleRulesClick}
-          isAdminPreview={isAdminPreview}
-        />
+        {currentPage !== 'scorecard' && (
+          <Navbar
+            onRegisterClick={handleRegisterClick}
+            onSpectatorClick={() => handleSelectLeague('spectator')}
+            currentPage={currentPage}
+            onNavigateHome={handleBackToHome}
+            onCheckPassClick={() => setIsCheckStatusOpen(true)}
+            onScorecardClick={handleScorecardClick}
+            onRulesClick={handleRulesClick}
+            isAdminPreview={isAdminPreview}
+          />
+        )}
 
         <main>
           {currentPage === 'register' ? (
@@ -328,7 +356,7 @@ export function App() {
               }}
             />
           ) : currentPage === 'scorecard' ? (
-            !isAdminPreview ? (
+            !isAdminPreview && !scorecardPublished ? (
               <PostAuctionLockedPage
                 type="scorecard"
                 onBackToHome={handleBackToHome}

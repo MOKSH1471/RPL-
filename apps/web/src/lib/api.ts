@@ -262,6 +262,7 @@ export interface PublicSquadPlayer {
   isViceCaptain?: boolean;
   avatarUrl?: string;
   centre?: string;
+  soldPrice?: number | null;
 }
 
 export interface PublicSquadTeam {
@@ -272,16 +273,93 @@ export interface PublicSquadTeam {
   colorCode?: string;
   sportId?: string;
   league?: string | null;
+  groupName?: string;
+  totalPurse?: number | null;
   players: PublicSquadPlayer[];
 }
 
 export async function fetchPublicSquads(): Promise<PublicSquadTeam[]> {
-  const res = await fetch(`${API_BASE_URL}/cricket/teams`);
+  const res = await fetch(`${API_BASE_URL}/cricket/teams`, {
+    cache: 'no-store',
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Failed to load squads');
   if (Array.isArray(data)) return data;
   if (Array.isArray(data.teams)) return data.teams;
   return [];
+}
+
+export interface AuctionSpotlightPlayer extends PublicSquadPlayer {
+  sportId?: string;
+  league?: string | null;
+  updatedAt?: string;
+}
+
+export interface LastSoldInfo {
+  playerName: string;
+  playerId?: string;
+  avatarUrl?: string;
+  role?: string;
+  centre?: string;
+  teamName: string;
+  teamColor?: string;
+  soldPrice?: number | null;
+  soldAt?: string;
+}
+
+export interface AuctionSpotlightResponse {
+  player: AuctionSpotlightPlayer | null;
+  showPrices: boolean;
+  squadPublished: boolean;
+  schedulePublished: boolean;
+  scorecardPublished: boolean;
+  lastSold: LastSoldInfo | null;
+}
+
+export async function fetchAuctionSpotlight(): Promise<AuctionSpotlightResponse> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, lastSold: null };
+    const data = await res.json().catch(() => ({}));
+    return {
+      player: data?.player || null,
+      showPrices: data?.showPrices !== false,
+      squadPublished: data?.squadPublished !== false,
+      schedulePublished: data?.schedulePublished === true,
+      scorecardPublished: data?.scorecardPublished === true,
+      lastSold: data?.lastSold || null,
+    };
+  } catch {
+    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, lastSold: null };
+  }
+}
+
+export interface PublicScheduledMatch {
+  id: string;
+  tournamentName?: string;
+  matchNumber?: number;
+  stage?: string;
+  scheduledAt?: string;
+  oversPerSide?: number;
+  status?: 'upcoming' | 'live' | 'completed' | string;
+  teamA?: { id: string; name: string; shortName?: string; colorCode?: string; sportId?: string; groupName?: string };
+  teamB?: { id: string; name: string; shortName?: string; colorCode?: string; sportId?: string; groupName?: string };
+  resultSummary?: string;
+}
+
+export async function fetchPublicMatches(): Promise<PublicScheduledMatch[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/matches`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.matches)) return data.matches;
+    return [];
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchAdminStats() {

@@ -10,13 +10,14 @@ import {
   RefreshCw,
   ArrowLeft,
   Clock,
+  X,
 } from 'lucide-react';
 
 interface ScorecardPageProps {
   onBackToHome: () => void;
 }
 
-type TabType = 'matches' | 'overview' | 'table' | 'stats';
+type TabType = 'matches' | 'table' | 'stats';
 type FilterStatus = 'all' | 'live' | 'upcoming' | 'completed';
 
 export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) => {
@@ -26,11 +27,35 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<TabType>('matches');
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
+  const [selectedSport, setSelectedSport] = useState<string>('cricket');
+  const [selectedLeague, setSelectedLeague] = useState<string>('all');
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('rpl_my_team_id') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
   const [selectedMatch, setSelectedMatch] = useState<CricketMatch | null>(null);
+  const [selectedNonCricketMatch, setSelectedNonCricketMatch] = useState<CricketMatch | null>(null);
   const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
 
   const selectedMatchIdRef = useRef<string | null>(null);
   selectedMatchIdRef.current = selectedMatch ? selectedMatch.id : null;
+
+  useEffect(() => {
+    try {
+      const hashQuery = window.location.hash.split('?')[1] || '';
+      const params = new URLSearchParams(hashQuery || window.location.search);
+      const matchId = params.get('match');
+      if (matchId && matches.length > 0 && !selectedMatch) {
+        const found = matches.find((m) => m.id === matchId);
+        if (found) setSelectedMatch(found);
+      }
+    } catch {
+      // ignore URL parse errors
+    }
+  }, [matches]);
 
   // Load matches from database & local cache
   const loadMatches = async (showRefreshIndicator = false) => {
@@ -153,8 +178,78 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
     return () => clearInterval(interval);
   }, [matches]);
 
-  // Filter matches based on search query & status chip
-  const filteredMatches = matches.filter((m) => {
+  // Filter by Sport & Cricket League
+  const sportMatches = matches.filter((m) => {
+    const mSport = ((m.teamA as any)?.sportId || 'cricket').toLowerCase();
+    if (mSport !== selectedSport) return false;
+    if (selectedSport === 'cricket' && selectedLeague !== 'all') {
+      const mLeague = ((m.teamA as any)?.league || 'main').toLowerCase();
+      if (mLeague !== selectedLeague) return false;
+    }
+    return true;
+  });
+
+  const isSportPreview = sportMatches.length === 0 && selectedSport !== 'cricket';
+  const previewForSport: CricketMatch[] = isSportPreview
+    ? [
+        {
+          id: `preview-${selectedSport}-1`,
+          tournamentName: 'RPL Season 9',
+          matchNumber: 1,
+          stage: 'League Match',
+          venue: 'RPL Arena',
+          oversPerSide: 8,
+          status: 'live',
+          currentInningsNumber: 1,
+          teamA: {
+            id: 'p-a',
+            name: selectedSport === 'football' ? 'Aashray United FC (Sample)' : selectedSport === 'table-tennis' ? 'Mewar Spinners (Sample)' : 'Aashray Strikers Carrom (Sample)',
+            shortName: selectedSport === 'football' ? 'AUF' : selectedSport === 'table-tennis' ? 'MSP' : 'ASC',
+            colorCode: '#D97706',
+            players: [],
+          },
+          teamB: {
+            id: 'p-b',
+            name: selectedSport === 'football' ? 'Shrimad Warriors FC (Sample)' : selectedSport === 'table-tennis' ? 'Surat Smash TT (Sample)' : 'Shrimad Queens Carrom (Sample)',
+            shortName: selectedSport === 'football' ? 'SWF' : selectedSport === 'table-tennis' ? 'STT' : 'SQC',
+            colorCode: '#2563EB',
+            players: [],
+          },
+          tossWinnerId: 'p-a',
+          tossDecision: 'bat',
+          innings1: {
+            inningsNumber: 1,
+            battingTeamId: 'p-a',
+            bowlingTeamId: 'p-b',
+            totalRuns: 0,
+            totalWickets: 0,
+            legalBallsBowled: 0,
+            extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0, total: 0 },
+            activeStrikerId: '',
+            activeNonStrikerId: '',
+            activeBowlerId: '',
+            batsmen: [],
+            bowlers: [],
+            balls: [],
+            currentOverBalls: [],
+            fallOfWickets: [],
+            isCompleted: false,
+          },
+          streamOverlayToken: 'preview',
+        } as CricketMatch,
+      ]
+    : [];
+  const effectiveSportMatches = isSportPreview ? previewForSport : sportMatches;
+
+  useEffect(() => {
+    setSelectedTeamId('all');
+  }, [selectedSport, selectedLeague]);
+
+  // Filter matches based on search query, status chip & team filter
+  const filteredMatches = effectiveSportMatches.filter((m) => {
+    if (selectedTeamId !== 'all' && m.teamA?.id !== selectedTeamId && m.teamB?.id !== selectedTeamId) {
+      return false;
+    }
     if (filterStatus === 'live' && m.status !== 'live' && m.status !== 'innings_break') {
       return false;
     }
@@ -180,58 +275,148 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
   const liveMatches = matches.filter(
     (m) => m.status === 'live' || m.status === 'innings_break'
   );
-  const standings = calculateStandings(matches);
+  const standings = calculateStandings(effectiveSportMatches);
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-16 font-sans">
-      {/* ── Header Strip with Back Link & Title ── */}
-      <div className="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
+    <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-amber-400 selection:text-slate-950 font-sans flex flex-col">
+      {/* ── Sticky Navigation Header (Matching Squads & Schedule) ── */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 transition-shadow duration-200 shadow-2xs">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBackToHome}
-            className="inline-flex items-center space-x-1.5 text-xs font-bold text-amber-800 hover:text-amber-950 mb-1.5 transition-colors cursor-pointer group"
+            className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-700 hover:text-amber-600 transition-colors cursor-pointer group"
           >
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-            <span>Back to RPL Home</span>
+            <span>Back to Home</span>
           </button>
-          <div className="flex items-center space-x-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-[10px] uppercase tracking-wider">
-              RPL Season 9
-            </span>
-            <div className="flex items-center space-x-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Ball-by-Ball Live</span>
+
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                window.location.hash = '/squad';
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Teams &amp; Squads →
+            </button>
+            <div className="flex items-center gap-2">
+              <img
+                src="/rpl-logo.png"
+                alt="RPL Logo"
+                className="h-6 w-auto object-contain drop-shadow-2xs"
+              />
+              <span className="hidden sm:inline text-xs font-black uppercase tracking-wider text-slate-900 font-display">
+                Live Scorecard
+              </span>
             </div>
           </div>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl md:text-4xl text-slate-900 tracking-tight mt-1">
-            Tournament <span className="text-amber-600">Scorecard</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Real-time live scores updated ball-by-ball from the Admin Scorer
-          </p>
         </div>
+      </header>
 
-        {/* Live sync status & refresh button */}
-        <div className="flex items-center space-x-2 self-start sm:self-auto">
-          <span className="text-[11px] text-slate-500 font-mono hidden sm:inline">
-            Synced: {lastSyncTime}
-          </span>
-          <button
-            type="button"
-            onClick={() => loadMatches(true)}
-            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs hover:shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-amber-600' : 'text-slate-500'}`} />
-            <span>Refresh</span>
-          </button>
+      {/* ── Hero Section ── */}
+      <section className="relative bg-white border-b border-slate-200 py-10 sm:py-12 px-4 overflow-hidden">
+        <div className="absolute top-0 right-1/4 w-96 h-96 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-1/4 w-96 h-96 rounded-full bg-orange-400/10 blur-3xl pointer-events-none" />
+        <div className="max-w-4xl mx-auto text-center relative z-10 space-y-2">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold uppercase tracking-widest shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Ball-by-Ball Live</span>
+          </div>
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            Tournament <span className="text-gradient-vibrant">Scorecard</span>
+          </h1>
+          <p className="text-slate-600 text-sm sm:text-base font-medium max-w-2xl mx-auto">
+            Real-time live scores updated ball-by-ball from the Admin Scorer.
+          </p>
+          <div className="pt-2 flex items-center justify-center gap-2">
+            <span className="text-[11px] text-slate-500 font-mono">
+              Synced: {lastSyncTime}
+            </span>
+            <button
+              type="button"
+              onClick={() => loadMatches(true)}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all flex items-center space-x-1.5 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-amber-600' : 'text-slate-500'}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
+
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
 
       {/* ── Sports Navigation & Filter Bar (No Horizontal Scrolling) ── */}
       <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/90 p-2.5 sm:p-3.5 shadow-xs mb-6 space-y-3">
-        {/* Main Tab Switcher (4-Column Grid: Fits every phone screen with zero scrolling) */}
-        <div className="grid grid-cols-4 gap-1 sm:gap-1.5 p-1 bg-slate-100/80 rounded-xl">
+        {/* Sport Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-100">
+          {[
+            { id: 'cricket', label: 'Cricket', emoji: '🏏' },
+            { id: 'football', label: 'Football', emoji: '⚽' },
+            { id: 'table-tennis', label: 'Table Tennis', emoji: '🏓' },
+            { id: 'carrom', label: 'Carrom', emoji: '🎯' },
+          ].map((sp) => {
+            const count = matches.filter((m) => ((m.teamA as any)?.sportId || 'cricket').toLowerCase() === sp.id).length;
+            const isActive = selectedSport === sp.id;
+            return (
+              <button
+                key={sp.id}
+                type="button"
+                onClick={() => {
+                  setSelectedSport(sp.id);
+                  setSelectedLeague('all');
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer border ${
+                  isActive
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <span>{sp.emoji}</span>
+                <span>{sp.label}</span>
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Cricket League Sub-Pills */}
+        {selectedSport === 'cricket' && (
+          <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-100">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+              League:
+            </span>
+            {[
+              { id: 'all', label: 'All Leagues' },
+              { id: 'main', label: 'Main Cricket' },
+              { id: 'womens', label: "Women's Cricket" },
+              { id: 'kaccha-pakka', label: 'Kaccha-Pakka' },
+            ].map((lg) => {
+              const isActive = selectedLeague === lg.id;
+              return (
+                <button
+                  key={lg.id}
+                  type="button"
+                  onClick={() => setSelectedLeague(lg.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
+                    isActive
+                      ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50'
+                  }`}
+                >
+                  {lg.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Main Tab Switcher (3-Column Grid) */}
+        <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 bg-slate-100/80 rounded-xl">
           <button
             type="button"
             onClick={() => setActiveTab('matches')}
@@ -245,18 +430,6 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
             {liveMatches.length > 0 && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`py-1.5 sm:py-2 px-1 rounded-lg text-xs sm:text-sm font-bold tracking-tight transition-all cursor-pointer text-center ${
-              activeTab === 'overview'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Overview
           </button>
 
           <button
@@ -339,27 +512,63 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
               </button>
             </div>
 
-            {/* Compact Search Bar */}
-            <div className="relative w-full sm:w-64 shrink-0">
-              <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                <Search className="w-3.5 h-3.5" />
+            {/* Team Filter + Compact Search Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
+              {(() => {
+                const sportTeamsMap = new Map<string, string>();
+                effectiveSportMatches.forEach((m) => {
+                  if (m.teamA?.id && m.teamA?.name) sportTeamsMap.set(m.teamA.id, m.teamA.name);
+                  if (m.teamB?.id && m.teamB?.name) sportTeamsMap.set(m.teamB.id, m.teamB.name);
+                });
+                const sportTeams = Array.from(sportTeamsMap.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+                if (sportTeams.length === 0) return null;
+                return (
+                  <select
+                    value={selectedTeamId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedTeamId(val);
+                      try {
+                        if (val === 'all') localStorage.removeItem('rpl_my_team_id');
+                        else localStorage.setItem('rpl_my_team_id', val);
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }}
+                    aria-label="Filter matches by team"
+                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-hidden focus:border-amber-500 focus:ring-1 focus:ring-amber-500 cursor-pointer"
+                  >
+                    <option value="all">All Teams ({sportTeams.length})</option>
+                    {sportTeams.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                );
+              })()}
+
+              <div className="relative w-full sm:w-56 shrink-0">
+                <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                  <Search className="w-3.5 h-3.5" />
+                </div>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search team or venue..."
+                  className="w-full pl-8 pr-14 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 focus:outline-hidden focus:border-amber-500 focus:bg-white focus:ring-1 focus:ring-amber-500 font-medium"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[11px] text-slate-400 hover:text-slate-700 font-bold"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search team or venue..."
-                className="w-full pl-8 pr-14 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 focus:outline-hidden focus:border-amber-500 focus:bg-white focus:ring-1 focus:ring-amber-500 font-medium"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[11px] text-slate-400 hover:text-slate-700 font-bold"
-                >
-                  Clear
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -401,36 +610,112 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredMatches.map((match) => (
-                  <MatchCard
-                    key={match.id}
-                    match={match}
-                    onSelect={(m) => setSelectedMatch(m)}
-                  />
-                ))}
+                {filteredMatches.map((match) =>
+                  selectedSport === 'cricket' ? (
+                    <MatchCard
+                      key={match.id}
+                      match={match}
+                      onSelect={(m) => setSelectedMatch(m)}
+                    />
+                  ) : (
+                    <div
+                      key={match.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedNonCricketMatch(match)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedNonCricketMatch(match);
+                        }
+                      }}
+                      className="bg-white rounded-2xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/20 p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all cursor-pointer space-y-3"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <span>
+                          {match.stage || 'League Match'} •{' '}
+                          {selectedSport === 'football'
+                            ? '20m / Half'
+                            : selectedSport === 'table-tennis'
+                              ? 'Best of 3 Sets • Singles'
+                              : 'Singles • 25 Pts Target'}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                            match.status === 'live'
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              : 'bg-amber-100 text-amber-900 border border-amber-200'
+                          }`}
+                        >
+                          {match.status === 'live' ? '● LIVE' : match.status || 'UPCOMING'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-2 border-y border-slate-100">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: match.teamA.colorCode || '#D97706' }}
+                          >
+                            {match.teamA.shortName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (match.teamA.id) {
+                                window.location.hash = `/squad?team=${encodeURIComponent(match.teamA.id)}`;
+                              }
+                            }}
+                            className="font-extrabold text-sm text-slate-900 hover:text-amber-700 hover:underline truncate text-left cursor-pointer transition-colors"
+                            title="View team squad"
+                          >
+                            {match.teamA.name}
+                          </button>
+                        </div>
+                        <div className="font-mono font-black text-base text-slate-900 shrink-0">
+                          {selectedSport === 'football'
+                            ? '2 – 1'
+                            : selectedSport === 'table-tennis'
+                              ? '2 – 1'
+                              : '18 – 12'}
+                        </div>
+                        <div className="flex items-center gap-2.5 min-w-0 justify-end">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (match.teamB.id) {
+                                window.location.hash = `/squad?team=${encodeURIComponent(match.teamB.id)}`;
+                              }
+                            }}
+                            className="font-extrabold text-sm text-slate-900 hover:text-amber-700 hover:underline truncate text-right cursor-pointer transition-colors"
+                            title="View team squad"
+                          >
+                            {match.teamB.name}
+                          </button>
+                          <span
+                            className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: match.teamB.colorCode || '#2563EB' }}
+                          >
+                            {match.teamB.shortName}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-xs font-semibold text-slate-500 flex items-center justify-between">
+                        <span>
+                          {selectedSport === 'football'
+                            ? "2nd Half • 32'"
+                            : selectedSport === 'table-tennis'
+                              ? 'Sets: 11-8, 9-11, 11-6'
+                              : 'Board 5 of 8'}
+                        </span>
+                        <span>{match.resultSummary || 'In Progress'}</span>
+                      </div>
+                    </div>
+                  )
+                )}
               </div>
             )}
-          </div>
-        )}
-
-        {/* TAB 2: OVERVIEW */}
-        {activeTab === 'overview' && (
-          <div className="space-y-5">
-            {liveMatches.length > 0 && (
-              <div>
-                <div className="flex items-center space-x-2 mb-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Live Spotlight Match</span>
-                </div>
-                <MatchCard
-                  match={liveMatches[0]}
-                  onSelect={(m) => setSelectedMatch(m)}
-                />
-              </div>
-            )}
-
-            <StandingsTable standings={standings} />
-            <LeadersStats matches={matches} />
           </div>
         )}
 
@@ -444,7 +729,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
         {/* TAB 4: STATS */}
         {activeTab === 'stats' && (
           <div className="space-y-4">
-            <LeadersStats matches={matches} />
+            <LeadersStats matches={effectiveSportMatches} />
           </div>
         )}
       </div>
@@ -454,6 +739,120 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
         match={selectedMatch}
         onClose={() => setSelectedMatch(null)}
       />
+
+      {/* ── Non-Cricket Match Detail Modal ── */}
+      {selectedNonCricketMatch && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedNonCricketMatch(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wider text-amber-600">
+                  {selectedSport === 'football'
+                    ? 'Football Match'
+                    : selectedSport === 'table-tennis'
+                      ? 'Table Tennis Match'
+                      : 'Carrom Match'}
+                </p>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {selectedNonCricketMatch.stage || 'League Match'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedNonCricketMatch(null)}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedNonCricketMatch.teamA.id) {
+                      window.location.hash = `/squad?team=${encodeURIComponent(selectedNonCricketMatch.teamA.id)}`;
+                    }
+                  }}
+                  className="font-extrabold text-sm text-slate-900 hover:text-amber-700 hover:underline text-left cursor-pointer"
+                >
+                  {selectedNonCricketMatch.teamA.name}
+                </button>
+                <span className="font-mono font-black text-lg text-slate-900 shrink-0">
+                  {selectedSport === 'football'
+                    ? '2 – 1'
+                    : selectedSport === 'table-tennis'
+                      ? '2 – 1'
+                      : '18 – 12'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedNonCricketMatch.teamB.id) {
+                      window.location.hash = `/squad?team=${encodeURIComponent(selectedNonCricketMatch.teamB.id)}`;
+                    }
+                  }}
+                  className="font-extrabold text-sm text-slate-900 hover:text-amber-700 hover:underline text-right cursor-pointer"
+                >
+                  {selectedNonCricketMatch.teamB.name}
+                </button>
+              </div>
+
+              <div className="space-y-2 text-xs text-slate-600 font-semibold">
+                {selectedSport === 'football' && (
+                  <>
+                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                      <span>Half / Clock</span>
+                      <span className="font-bold text-slate-900">2nd Half • 32&apos;</span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                      <span>Format</span>
+                      <span className="font-bold text-slate-900">20m / Half • 7-a-side</span>
+                    </div>
+                  </>
+                )}
+                {selectedSport === 'table-tennis' && (
+                  <>
+                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                      <span>Set Scores</span>
+                      <span className="font-bold text-slate-900 font-mono">11-8, 9-11, 11-6</span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                      <span>Format</span>
+                      <span className="font-bold text-slate-900">Best of 3 Sets • Singles</span>
+                    </div>
+                  </>
+                )}
+                {selectedSport === 'carrom' && (
+                  <>
+                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                      <span>Board Progress</span>
+                      <span className="font-bold text-slate-900">Board 5 of 8</span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                      <span>Target</span>
+                      <span className="font-bold text-slate-900">25 Points</span>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between py-1.5">
+                  <span>Venue</span>
+                  <span className="font-bold text-slate-900">{selectedNonCricketMatch.venue || 'RPL Arena'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      </main>
     </div>
   );
 };

@@ -24,9 +24,14 @@ import {
   AlertCircle,
   Settings,
   Shirt,
+  Pencil,
+  Zap,
+  Upload,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { computeTeamJerseyReport, JERSEY_SIZES } from '@/lib/teamJerseyUtils';
-import { exportTableToCSV } from '@/lib/exportUtils';
+import { exportTableToCSV, getDriveDirectImageUrl } from '@/lib/exportUtils';
 import {
   CricketTeam,
   CricketPlayer,
@@ -43,6 +48,12 @@ import {
   DEFAULT_TEAM_RULES,
   fetchTeamRulesFromDb,
   saveTeamRulesToDb,
+  fetchAuctionSpotlightState,
+  saveAuctionSpotlight,
+  saveSquadPriceVisibility,
+  saveSquadPublished,
+  saveLastSold,
+  AuctionSpotlightPlayer,
 } from '@/lib/cricketApi';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { normalizeCentreName } from '@/lib/centreUtils';
@@ -103,16 +114,49 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
   const [searchTerm, setSearchTerm] = useState('');
   const [poolFilter, setPoolFilter] = useState<'all' | 'unassigned' | 'assigned'>('all');
 
-  // Modal State for New Team
+  // Modal State for New / Edit Team
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
 
-  useEscapeKey(isCreateModalOpen, () => setIsCreateModalOpen(false));
+  useEscapeKey(isCreateModalOpen, () => {
+    setIsCreateModalOpen(false);
+    setEditingTeamId(null);
+  });
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamShortName, setNewTeamShortName] = useState('');
   const [newTeamLogoUrl, setNewTeamLogoUrl] = useState('');
+  const [newTeamTotalPurse, setNewTeamTotalPurse] = useState('');
+  const [newTeamGroupName, setNewTeamGroupName] = useState('');
+
+  const openCreateTeamModal = () => {
+    setEditingTeamId(null);
+    setNewTeamName('');
+    setNewTeamShortName('');
+    setNewTeamLogoUrl('');
+    setNewTeamTotalPurse('');
+    setNewTeamGroupName('');
+    setIsCreateModalOpen(true);
+  };
+
+  const openEditTeamModal = (team: CricketTeam) => {
+    setEditingTeamId(team.id);
+    setNewTeamName(team.name || '');
+    setNewTeamShortName(team.shortName || '');
+    setNewTeamLogoUrl(team.logoUrl || '');
+    setNewTeamTotalPurse(team.totalPurse !== undefined && team.totalPurse !== null ? String(team.totalPurse) : '');
+    setNewTeamGroupName(team.groupName || '');
+    setIsCreateModalOpen(true);
+  };
 
   // Target team selector for quick-assign popup
   const [activeAssignPlayerId, setActiveAssignPlayerId] = useState<string | null>(null);
+  const [draftSoldPrice, setDraftSoldPrice] = useState('');
+  const [editingPriceKey, setEditingPriceKey] = useState<string | null>(null);
+  const [editingPriceVal, setEditingPriceVal] = useState('');
+  const [auctionSpotlight, setAuctionSpotlight] = useState<AuctionSpotlightPlayer | null>(null);
+  const [showPricesOnSquad, setShowPricesOnSquad] = useState<boolean>(true);
+  const [squadPublished, setSquadPublished] = useState<boolean>(true);
+  const importCsvInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // 1. Fetch existing teams from DB
   const loadTeams = async () => {
@@ -134,7 +178,57 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       setTeamRules(rules);
       setDraftRules(rules);
     });
+    fetchAuctionSpotlightState().then((st) => {
+      if (st.player) setAuctionSpotlight(st.player);
+      setShowPricesOnSquad(st.showPrices);
+      setSquadPublished(st.squadPublished);
+    });
   }, []);
+
+  const handleToggleShowPrices = async () => {
+    const next = !showPricesOnSquad;
+    setShowPricesOnSquad(next);
+    const saved = await saveSquadPriceVisibility(next);
+    setShowPricesOnSquad(saved);
+  };
+
+  const handleToggleSquadPublished = async () => {
+    const next = !squadPublished;
+    setSquadPublished(next);
+    const saved = await saveSquadPublished(next);
+    setSquadPublished(saved);
+  };
+
+  const handleToggleAuctionSpotlight = async (player: PoolPlayer | null) => {
+    if (!player) {
+      setAuctionSpotlight(null);
+      await saveAuctionSpotlight(null);
+      return;
+    }
+    const isAlready =
+      auctionSpotlight &&
+      (auctionSpotlight.id === player.id ||
+        (player.registrationId && auctionSpotlight.registrationId === player.registrationId));
+    if (isAlready) {
+      setAuctionSpotlight(null);
+      await saveAuctionSpotlight(null);
+      return;
+    }
+    const nextPayload: AuctionSpotlightPlayer = {
+      id: player.id,
+      registrationId: player.registrationId || player.id,
+      name: player.name,
+      role: player.role,
+      battingStyle: player.battingStyle,
+      bowlingStyle: player.bowlingStyle,
+      centre: player.centre,
+      avatarUrl: player.avatarUrl,
+      sportId: selectedSport,
+      league: selectedSport === 'cricket' ? selectedLeague : null,
+    };
+    setAuctionSpotlight(nextPayload);
+    await saveAuctionSpotlight(nextPayload);
+  };
 
   const activeRuleKey = selectedSport === 'cricket' ? `cricket:${selectedLeague}` : selectedSport;
   const activeRule: TeamCompositionRule = teamRules[activeRuleKey] || DEFAULT_TEAM_RULES[activeRuleKey] || {
@@ -438,10 +532,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     }
   };
 
-  // Handle Team Creation
+  // Handle Team Creation or Edit
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hasRulesSet) {
+    if (!editingTeamId && !hasRulesSet) {
       alert('Please configure and save Team Rules for this category before creating a team.');
       return;
     }
@@ -458,14 +552,45 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
         .toUpperCase() ||
       'TEAM';
 
-    const dupName = activeTeams.find((t) => t.name.trim().toLowerCase() === cleanName.toLowerCase());
+    const dupName = activeTeams.find(
+      (t) => t.id !== editingTeamId && t.name.trim().toLowerCase() === cleanName.toLowerCase()
+    );
     if (dupName) {
       alert(`A team named "${dupName.name}" already exists in this category.`);
       return;
     }
-    const dupShort = activeTeams.find((t) => t.shortName.trim().toUpperCase() === shortName);
+    const dupShort = activeTeams.find(
+      (t) => t.id !== editingTeamId && t.shortName.trim().toUpperCase() === shortName
+    );
     if (dupShort) {
       alert(`Short code "${shortName}" is already used by "${dupShort.name}" in this category. Please enter a unique short code.`);
+      return;
+    }
+
+    const parsedPurse = newTeamTotalPurse.trim() !== '' && !Number.isNaN(Number(newTeamTotalPurse))
+      ? Math.max(0, Number(newTeamTotalPurse))
+      : null;
+
+    if (editingTeamId) {
+      const existingTeam = teams.find((t) => t.id === editingTeamId);
+      if (!existingTeam) return;
+      const updatedTeam: CricketTeam = {
+        ...existingTeam,
+        name: cleanName,
+        shortName,
+        logoUrl: newTeamLogoUrl.trim() || undefined,
+        groupName: newTeamGroupName.trim() || undefined,
+        totalPurse: parsedPurse,
+      };
+      setTeams((prev) => prev.map((t) => (t.id === editingTeamId ? updatedTeam : t)));
+      setIsCreateModalOpen(false);
+      setEditingTeamId(null);
+      setNewTeamName('');
+      setNewTeamShortName('');
+      setNewTeamLogoUrl('');
+      setNewTeamTotalPurse('');
+      setNewTeamGroupName('');
+      await persistTeams([updatedTeam]);
       return;
     }
 
@@ -489,6 +614,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       logoUrl: newTeamLogoUrl.trim() || undefined,
       sportId: selectedSport,
       league: selectedSport === 'cricket' ? selectedLeague : null,
+      groupName: newTeamGroupName.trim() || undefined,
+      totalPurse: parsedPurse,
       players: [],
     };
 
@@ -497,6 +624,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     setNewTeamName('');
     setNewTeamShortName('');
     setNewTeamLogoUrl('');
+    setNewTeamTotalPurse('');
+    setNewTeamGroupName('');
 
     await persistTeams([newTeam]);
   };
@@ -553,6 +682,21 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
           pushIssue(`"${targetTeam.name}" already has ${currentCount}/${activeRule.maxPlayers} players.`);
         }
 
+        const parsedDraftPrice =
+          draftSoldPrice.trim() !== '' && !Number.isNaN(Number(draftSoldPrice))
+            ? Math.max(0, Number(draftSoldPrice))
+            : 0;
+        if (targetTeam.totalPurse !== undefined && targetTeam.totalPurse !== null && targetTeam.totalPurse > 0 && parsedDraftPrice > 0) {
+          const spent = targetTeam.players.reduce((sum, p) => sum + (Number(p.soldPrice) || 0), 0);
+          const remaining = targetTeam.totalPurse - spent;
+          if (parsedDraftPrice > remaining) {
+            pushIssue(
+              `Sold price (${parsedDraftPrice.toLocaleString('en-IN')}) exceeds "${targetTeam.name}" remaining purse (${remaining.toLocaleString('en-IN')}).`,
+              'warn'
+            );
+          }
+        }
+
         // Check dynamic custom rules (Gender, Experience, Tag, Role, League Origin)
         for (const rule of activeRule.customRules || []) {
           const ruleMode = rule.enforcement || activeRule.enforcement;
@@ -607,9 +751,16 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
         if (team.id === teamId) {
           const exists = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
           if (exists) return team;
+          const parsedSoldPrice =
+            draftSoldPrice.trim() !== '' && !Number.isNaN(Number(draftSoldPrice))
+              ? Math.max(0, Number(draftSoldPrice))
+              : null;
           const updated = {
             ...team,
-            players: [...team.players, { ...cleanPlayer, isCaptain: false, isViceCaptain: false }],
+            players: [
+              ...team.players,
+              { ...cleanPlayer, isCaptain: false, isViceCaptain: false, soldPrice: parsedSoldPrice },
+            ],
           };
           changedTeams.push(updated);
           return updated;
@@ -626,6 +777,55 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       })
     );
     setActiveAssignPlayerId(null);
+    setDraftSoldPrice('');
+    void persistTeams(changedTeams);
+
+    const assignedTeam = changedTeams.find((t) => t.id === teamId);
+    if (assignedTeam) {
+      const assignedPlayer = assignedTeam.players[assignedTeam.players.length - 1];
+      void saveLastSold({
+        playerName: player.name,
+        playerId: player.registrationId || player.id,
+        avatarUrl: player.avatarUrl,
+        role: player.role,
+        centre: player.centre,
+        teamName: assignedTeam.name,
+        teamColor: assignedTeam.colorCode,
+        soldPrice: assignedPlayer?.soldPrice ?? null,
+        soldAt: new Date().toISOString(),
+      });
+    }
+
+    if (
+      auctionSpotlight &&
+      (auctionSpotlight.id === player.id ||
+        (player.registrationId && auctionSpotlight.registrationId === player.registrationId))
+    ) {
+      setAuctionSpotlight(null);
+      void saveAuctionSpotlight(null);
+    }
+  };
+
+  // Inline update player's sold price on a team card
+  const handleUpdatePlayerPrice = (teamId: string, playerId: string, rawVal: string) => {
+    const parsedPrice =
+      rawVal.trim() !== '' && !Number.isNaN(Number(rawVal)) ? Math.max(0, Number(rawVal)) : null;
+    const changedTeams: CricketTeam[] = [];
+    setTeams((prev) =>
+      prev.map((team) => {
+        if (team.id !== teamId) return team;
+        const updated = {
+          ...team,
+          players: team.players.map((p) =>
+            p.id === playerId || p.registrationId === playerId ? { ...p, soldPrice: parsedPrice } : p
+          ),
+        };
+        changedTeams.push(updated);
+        return updated;
+      })
+    );
+    setEditingPriceKey(null);
+    setEditingPriceVal('');
     void persistTeams(changedTeams);
   };
 
@@ -848,6 +1048,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       'Preferred Jersey #',
       'Personal Extra T-Shirt',
       'Cross-Team (+Kit)',
+      'Sold Price',
+      'Team Total Purse',
+      'Team Remaining Purse',
     ];
     const rows: string[][] = [];
     let srNo = 0;
@@ -859,9 +1062,33 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       const detailMap = new Map(
         (jerseyInfo?.players || []).map((d) => [d.player.registrationId || d.player.id, d])
       );
+      const teamPurseStr =
+        team.totalPurse !== undefined && team.totalPurse !== null ? String(team.totalPurse) : '-';
+      const teamSpent = team.players.reduce((sum, p) => sum + (Number(p.soldPrice) || 0), 0);
+      const teamRemainingStr =
+        team.totalPurse !== undefined && team.totalPurse !== null ? String(team.totalPurse - teamSpent) : '-';
 
       if (team.players.length === 0) {
-        rows.push(['-', team.name, team.shortName, sportLabel, leagueLabel, '(No Players Assigned)', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
+        rows.push([
+          '-',
+          team.name,
+          team.shortName,
+          sportLabel,
+          leagueLabel,
+          '(No Players Assigned)',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          teamPurseStr,
+          teamRemainingStr,
+        ]);
       } else {
         team.players.forEach((player) => {
           srNo += 1;
@@ -886,6 +1113,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
             jd?.preferredJerseyNumber || '-',
             jd?.hasExtraTshirt ? 'YES (+1 Personal)' : 'NO',
             jd && jd.otherTeams.length > 0 ? `YES (Also in: ${jd.otherTeams.join(', ')})` : 'NO',
+            player.soldPrice !== undefined && player.soldPrice !== null ? String(player.soldPrice) : '-',
+            teamPurseStr,
+            teamRemainingStr,
           ]);
         });
       }
@@ -895,6 +1125,173 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     exportTableToCSV(headers, rows, `RPL_Season9_${fileSuffix.toUpperCase()}_Teams.csv`, {
       includeSrNo: false,
     });
+  };
+
+  // Import Auction Results CSV (Team Name, Player Name / Mobile, Sold Price, optional Team Purse)
+  const handleImportAuctionCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const text = await file.text();
+    const parseCsvLine = (line: string): string[] => {
+      const out: string[] = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    const lines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) {
+      alert('CSV file must include a header row and at least one data row.');
+      return;
+    }
+
+    const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+    const findCol = (candidates: string[]) =>
+      headers.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+
+    const teamCol = findCol(['team name', 'team', 'squad']);
+    const playerCol = findCol(['player name', 'player', 'full name', 'name']);
+    const mobileCol = findCol(['mobile', 'phone', 'contact']);
+    const priceCol = findCol(['sold price', 'price', 'bid', 'amount']);
+    const purseCol = findCol(['total purse', 'purse', 'budget']);
+
+    if (teamCol === -1 || (playerCol === -1 && mobileCol === -1)) {
+      alert('CSV must contain "Team Name" and "Player Name" (or "Mobile") columns.');
+      return;
+    }
+
+    const cleanPhone10 = (v?: string) => String(v || '').replace(/\D/g, '').slice(-10);
+    const normStr = (v?: string) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    const byMobile = new Map<string, PoolPlayer>();
+    const byName = new Map<string, PoolPlayer>();
+    registeredPlayers.forEach((p) => {
+      const m10 = cleanPhone10(p.mobile);
+      if (m10.length === 10) byMobile.set(m10, p);
+      if (p.name) byName.set(normStr(p.name), p);
+    });
+
+    const workingTeams = teams.map((t) => ({ ...t, players: [...t.players] }));
+    const activeIds = new Set(activeTeams.map((t) => t.id));
+    const changedTeamIds = new Set<string>();
+
+    let importedCount = 0;
+    let createdTeamsCount = 0;
+    const unmatched: string[] = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const rawTeam = cols[teamCol]?.trim();
+      const rawPlayer = playerCol >= 0 ? cols[playerCol]?.trim() : '';
+      const rawMobile = mobileCol >= 0 ? cleanPhone10(cols[mobileCol]) : '';
+      const rawPrice = priceCol >= 0 ? cols[priceCol]?.replace(/[^\d.]/g, '') : '';
+      const rawPurse = purseCol >= 0 ? cols[purseCol]?.replace(/[^\d.]/g, '') : '';
+
+      if (!rawTeam || (!rawPlayer && !rawMobile)) continue;
+
+      const matchedPlayer =
+        (rawMobile.length === 10 ? byMobile.get(rawMobile) : undefined) ||
+        (rawPlayer ? byName.get(normStr(rawPlayer)) : undefined);
+      if (!matchedPlayer) {
+        unmatched.push(rawPlayer || rawMobile);
+        continue;
+      }
+
+      let targetTeam = workingTeams.find(
+        (t) => activeIds.has(t.id) && normStr(t.name) === normStr(rawTeam)
+      );
+      if (!targetTeam) {
+        const shortName =
+          rawTeam
+            .split(' ')
+            .map((w) => w[0])
+            .join('')
+            .substring(0, 3)
+            .toUpperCase() || 'TEAM';
+        const autoColor = COLOR_PRESETS[workingTeams.filter((t) => activeIds.has(t.id)).length % COLOR_PRESETS.length].hex;
+        targetTeam = {
+          id: `team-${Date.now()}-${Math.random().toString(36).substring(2, 6)}-${i}`,
+          name: rawTeam,
+          shortName,
+          colorCode: autoColor,
+          sportId: selectedSport,
+          league: selectedSport === 'cricket' ? selectedLeague : null,
+          totalPurse: rawPurse ? Number(rawPurse) : null,
+          players: [],
+        };
+        workingTeams.push(targetTeam);
+        activeIds.add(targetTeam.id);
+        createdTeamsCount++;
+      } else if (rawPurse && (targetTeam.totalPurse === undefined || targetTeam.totalPurse === null)) {
+        targetTeam.totalPurse = Number(rawPurse);
+      }
+
+      // Remove from any other team in active category first
+      workingTeams.forEach((t) => {
+        if (!activeIds.has(t.id) || t.id === targetTeam!.id) return;
+        const before = t.players.length;
+        t.players = t.players.filter(
+          (p) => p.id !== matchedPlayer.id && p.registrationId !== matchedPlayer.id
+        );
+        if (t.players.length !== before) changedTeamIds.add(t.id);
+      });
+
+      const soldPrice = rawPrice !== '' && !Number.isNaN(Number(rawPrice)) ? Math.max(0, Number(rawPrice)) : null;
+      const existingIdx = targetTeam.players.findIndex(
+        (p) => p.id === matchedPlayer.id || p.registrationId === matchedPlayer.id
+      );
+      if (existingIdx >= 0) {
+        targetTeam.players[existingIdx] = {
+          ...targetTeam.players[existingIdx],
+          soldPrice: soldPrice ?? targetTeam.players[existingIdx].soldPrice ?? null,
+        };
+      } else {
+        const { sourceLeagueTag: _ignoredTag, ...cleanP } = matchedPlayer;
+        targetTeam.players.push({
+          ...cleanP,
+          isCaptain: false,
+          isViceCaptain: false,
+          soldPrice,
+        });
+      }
+      changedTeamIds.add(targetTeam.id);
+      importedCount++;
+    }
+
+    if (changedTeamIds.size > 0) {
+      setTeams(workingTeams);
+      await persistTeams(workingTeams.filter((t) => changedTeamIds.has(t.id)));
+    }
+
+    const unmatchedNote =
+      unmatched.length > 0
+        ? `\n\nUnmatched (${unmatched.length}): ${unmatched.slice(0, 8).join(', ')}${unmatched.length > 8 ? '...' : ''}`
+        : '';
+    alert(
+      `Auction CSV Import Complete!\n• Players assigned: ${importedCount}\n• New teams created: ${createdTeamsCount}${unmatchedNote}`
+    );
   };
 
   const activeSportMeta = AVAILABLE_SPORTS.find((s) => s.id === selectedSport);
@@ -937,7 +1334,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
           </div>
 
           {/* Global Actions */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -945,7 +1342,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                 onRefresh?.();
               }}
               disabled={isLoadingTeams}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer active:scale-95 disabled:opacity-50"
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
               title="Sync latest teams & registrations"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isLoadingTeams ? 'animate-spin' : ''}`} />
@@ -958,7 +1355,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                 setDraftRules(teamRules);
                 setIsRulesModalOpen(true);
               }}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer active:scale-95"
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer active:scale-95 whitespace-nowrap"
               title="Configure team size & female player rules"
             >
               <Settings className="w-3.5 h-3.5 text-slate-600" />
@@ -967,8 +1364,53 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
 
             <button
               type="button"
+              onClick={handleToggleShowPrices}
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer border whitespace-nowrap ${
+                showPricesOnSquad
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
+              }`}
+              title="Toggle whether auction sold prices & purses are visible on public /squad page"
+            >
+              {showPricesOnSquad ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>/squad Prices: {showPricesOnSquad ? 'ON' : 'OFF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleSquadPublished}
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer border whitespace-nowrap ${
+                squadPublished
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+              }`}
+              title="Publish or hide squads on public /squad page (shows coming-soon notice when OFF)"
+            >
+              {squadPublished ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>/squad: {squadPublished ? 'LIVE' : 'HIDDEN'}</span>
+            </button>
+
+            <input
+              ref={importCsvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportAuctionCSV}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => importCsvInputRef.current?.click()}
+              className="px-2.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer active:scale-95 whitespace-nowrap"
+              title="Import Auction CSV (Team Name, Player Name / Mobile, Sold Price)"
+            >
+              <Upload className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Import CSV</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleExportTeams}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer active:scale-95"
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer active:scale-95 whitespace-nowrap"
               title="Download Team Sheets as CSV"
             >
               <Download className="w-3.5 h-3.5 text-slate-600" />
@@ -978,15 +1420,15 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
             <button
               type="button"
               disabled={!hasRulesSet}
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={openCreateTeamModal}
               title={!hasRulesSet ? 'Configure & save Team Rules for this category first' : 'Create a new team'}
-              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ${
+              className={`px-3 py-2 rounded-xl text-[11px] font-extrabold transition-all flex items-center space-x-1 whitespace-nowrap ${
                 hasRulesSet
                   ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md shadow-amber-500/20 cursor-pointer active:scale-95'
                   : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
               }`}
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>New Team</span>
             </button>
           </div>
@@ -1111,6 +1553,33 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
         </div>
       </div>
 
+      {/* Live "Up Next in Auction" Banner */}
+      {auctionSpotlight && (
+        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-300 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="px-2.5 py-1 rounded-full bg-amber-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0">
+              <Zap className="w-3 h-3 fill-white" />
+              Up Next on /squad
+            </span>
+            <span className="text-xs font-extrabold text-slate-900 truncate">
+              {auctionSpotlight.name}
+            </span>
+            {auctionSpotlight.role && (
+              <span className="text-[11px] font-semibold text-slate-600">
+                ({auctionSpotlight.role}{auctionSpotlight.centre ? ` • ${auctionSpotlight.centre}` : ''})
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => handleToggleAuctionSpotlight(null)}
+            className="px-3 py-1 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 cursor-pointer transition-colors"
+          >
+            Clear Spotlight
+          </button>
+        </div>
+      )}
+
       {/* Main Two-Column Layout: Player Pool (Left) + Teams Cards (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Registered Players Pool (5 Cols on LG) */}
@@ -1226,24 +1695,25 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                   >
                     {/* Player Info */}
                     <div className="flex items-center space-x-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 border border-slate-200 flex items-center justify-center font-extrabold text-xs text-slate-700 shrink-0 overflow-hidden">
-                        {player.avatarUrl ? (
-                          <img
-                            src={player.avatarUrl}
-                            alt={player.name}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              // Fallback on broken image
-                              (e.target as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          player.name
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 border border-slate-200 flex items-center justify-center font-extrabold text-xs text-slate-700 shrink-0 overflow-hidden relative">
+                        <span>
+                          {player.name
                             .split(' ')
                             .map((n) => n[0])
                             .slice(0, 2)
                             .join('')
-                            .toUpperCase()
+                            .toUpperCase()}
+                        </span>
+                        {player.avatarUrl && (
+                          <img
+                            src={getDriveDirectImageUrl(player.avatarUrl)}
+                            alt={player.name}
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                            }}
+                          />
                         )}
                       </div>
 
@@ -1314,7 +1784,29 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                     </div>
 
                     {/* Action / Assignment Pill */}
-                    <div className="relative shrink-0">
+                    <div className="relative shrink-0 flex items-center gap-1.5">
+                      {!assigned && (() => {
+                        const isUpNext =
+                          Boolean(auctionSpotlight) &&
+                          (auctionSpotlight?.id === player.id ||
+                            (Boolean(player.registrationId) &&
+                              auctionSpotlight?.registrationId === player.registrationId));
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAuctionSpotlight(player)}
+                            title={isUpNext ? 'Remove from Up Next in Auction' : 'Highlight as Up Next in Auction on /squad'}
+                            className={`px-2 py-1 rounded-xl text-[10px] font-bold border transition-all flex items-center gap-1 cursor-pointer ${
+                              isUpNext
+                                ? 'bg-orange-500 text-white border-orange-500 shadow-xs'
+                                : 'bg-white hover:bg-orange-50 text-slate-600 hover:text-orange-700 border-slate-200 hover:border-orange-300'
+                            }`}
+                          >
+                            <Zap className={`w-3 h-3 ${isUpNext ? 'fill-white text-white' : 'text-orange-500'}`} />
+                            <span className="hidden sm:inline">{isUpNext ? 'Up Next' : 'Next'}</span>
+                          </button>
+                        );
+                      })()}
                       {assigned ? (
                         <div className="flex items-center space-x-1">
                           <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px] whitespace-nowrap">
@@ -1356,7 +1848,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                         <div>
                           <button
                             type="button"
-                            onClick={() => setActiveAssignPlayerId(isDropdownOpen ? null : player.id)}
+                            onClick={() => {
+                              setDraftSoldPrice('');
+                              setActiveAssignPlayerId(isDropdownOpen ? null : player.id);
+                            }}
                             className="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 font-bold text-[10px] transition-all flex items-center space-x-1 cursor-pointer active:scale-95 shadow-2xs"
                           >
                             <UserPlus className="w-3 h-3 text-amber-600" />
@@ -1366,8 +1861,22 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
 
                           {/* Quick Team Selection Dropdown */}
                           {isDropdownOpen && (
-                            <div className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-50 animate-fadeIn space-y-1">
-                              <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            <div className="absolute right-0 top-full mt-1.5 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 animate-fadeIn space-y-1.5">
+                              <div className="px-1.5 space-y-1 pb-1.5 border-b border-slate-100">
+                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                                  Sold Price (Optional)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="e.g. 5000"
+                                  value={draftSoldPrice}
+                                  onChange={(e) => setDraftSoldPrice(e.target.value)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="w-full px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                                />
+                              </div>
+                              <div className="px-1.5 pt-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                                 Select Target Team
                               </div>
                               {activeTeams.length === 0 ? (
@@ -1437,7 +1946,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
               <button
                 type="button"
                 disabled={!hasRulesSet}
-                onClick={() => setIsCreateModalOpen(true)}
+                onClick={openCreateTeamModal}
                 className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center space-x-1.5 ${
                   hasRulesSet
                     ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs cursor-pointer active:scale-95'
@@ -1490,7 +1999,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                 {hasRulesSet ? (
                   <button
                     type="button"
-                    onClick={() => setIsCreateModalOpen(true)}
+                    onClick={openCreateTeamModal}
                     className="px-4 py-2 rounded-xl bg-slate-900 text-amber-300 font-bold text-xs cursor-pointer hover:bg-slate-800"
                   >
                     Create Team Now
@@ -1523,8 +2032,19 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                     style={{ backgroundColor: team.colorCode || '#D97706' }}
                   >
                     <div className="flex items-center space-x-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-black/20 backdrop-blur-xs flex items-center justify-center font-extrabold text-xs text-white border border-white/20 shrink-0">
-                        {team.shortName || team.name.substring(0, 2).toUpperCase()}
+                      <div className="w-9 h-9 rounded-xl bg-black/20 backdrop-blur-xs flex items-center justify-center font-extrabold text-xs text-white border border-white/20 shrink-0 overflow-hidden relative">
+                        <span>{team.shortName || team.name.substring(0, 2).toUpperCase()}</span>
+                        {team.logoUrl && (
+                          <img
+                            src={getDriveDirectImageUrl(team.logoUrl)}
+                            alt={team.name}
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover bg-white"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-extrabold text-sm text-white tracking-tight truncate drop-shadow-xs">
@@ -1539,6 +2059,11 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                             {team.players.length}
                             {activeRule.maxPlayers ? `/${activeRule.maxPlayers}` : ''} Players
                           </span>
+                          {team.groupName && (
+                            <span className="px-1.5 py-0.2 rounded bg-white/20 text-white text-[9px] font-black uppercase tracking-wider">
+                              {team.groupName}
+                            </span>
+                          )}
                           {(activeRule.customRules || []).map((cRule) => {
                             const cnt = team.players.filter((p) => matchesCustomRule(p as PoolPlayer, cRule)).length;
                             const missing = cnt < cRule.min;
@@ -1574,15 +2099,44 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTeam(team.id, team.name)}
-                      className="p-1.5 rounded-xl bg-black/20 hover:bg-black/40 text-white/80 hover:text-white transition-all cursor-pointer"
-                      title="Delete team"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center space-x-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditTeamModal(team)}
+                        className="p-1.5 rounded-xl bg-black/20 hover:bg-black/40 text-white/85 hover:text-white transition-all cursor-pointer"
+                        title="Edit team details"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTeam(team.id, team.name)}
+                        className="p-1.5 rounded-xl bg-black/20 hover:bg-black/40 text-white/80 hover:text-white transition-all cursor-pointer"
+                        title="Delete team"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Team Purse Summary Strip */}
+                  {team.totalPurse !== undefined && team.totalPurse !== null && team.totalPurse > 0 && (() => {
+                    const spent = team.players.reduce((sum, p) => sum + (Number(p.soldPrice) || 0), 0);
+                    const remaining = team.totalPurse - spent;
+                    return (
+                      <div className="px-3.5 py-2 bg-amber-50/70 border-b border-amber-200/70 flex items-center justify-between gap-2 text-[10px] font-bold flex-wrap">
+                        <span className="text-slate-700">
+                          Purse: <span className="font-mono text-slate-900">{team.totalPurse.toLocaleString('en-IN')}</span>
+                        </span>
+                        <span className="text-slate-600">
+                          Spent: <span className="font-mono text-amber-800">{spent.toLocaleString('en-IN')}</span>
+                        </span>
+                        <span className={remaining < 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                          Left: <span className="font-mono font-extrabold">{remaining.toLocaleString('en-IN')}</span>
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   {/* Team Jersey Summary Strip */}
                   {(() => {
@@ -1689,8 +2243,53 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                             </div>
                           </div>
 
-                          {/* Quick Captaincy Controls */}
+                          {/* Quick Sold Price + Captaincy Controls */}
                           <div className="flex items-center space-x-1 shrink-0">
+                            {editingPriceKey === `${team.id}:${player.id}` ? (
+                              <div className="flex items-center space-x-1">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  autoFocus
+                                  value={editingPriceVal}
+                                  onChange={(e) => setEditingPriceVal(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleUpdatePlayerPrice(team.id, player.id, editingPriceVal);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingPriceKey(null);
+                                      setEditingPriceVal('');
+                                    }
+                                  }}
+                                  placeholder="Price"
+                                  className="w-16 px-1.5 py-0.5 rounded border border-amber-400 bg-white text-[10px] font-mono font-bold text-slate-900 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdatePlayerPrice(team.id, player.id, editingPriceVal)}
+                                  className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold cursor-pointer"
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPriceKey(`${team.id}:${player.id}`);
+                                  setEditingPriceVal(player.soldPrice != null ? String(player.soldPrice) : '');
+                                }}
+                                title="Click to set/edit sold price"
+                                className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold border transition-colors cursor-pointer ${
+                                  player.soldPrice != null
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                    : 'bg-white text-slate-400 border-slate-200 hover:text-slate-700 hover:border-slate-300'
+                                }`}
+                              >
+                                {player.soldPrice != null ? Number(player.soldPrice).toLocaleString('en-IN') : '+ Price'}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleToggleCaptain(team.id, player.id)}
@@ -1747,7 +2346,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">Create New Team</h3>
+                  <h3 className="font-extrabold text-sm text-slate-900">
+                    {editingTeamId ? 'Edit Team Details' : 'Create New Team'}
+                  </h3>
                   <p className="text-[11px] text-slate-500 font-medium">
                     Add a new squad for {selectedSport === 'cricket' ? activeLeagueMeta?.name : activeSportMeta?.name}
                   </p>
@@ -1791,10 +2392,75 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Group (Optional)
+                </label>
+                <input
+                  type="text"
+                  list="rpl-team-group-suggestions"
+                  placeholder="e.g. Group A, Group B, Pool 1"
+                  value={newTeamGroupName}
+                  onChange={(e) => setNewTeamGroupName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                />
+                <datalist id="rpl-team-group-suggestions">
+                  <option value="Group A" />
+                  <option value="Group B" />
+                  <option value="Group C" />
+                  <option value="Group D" />
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Total Purse (Optional)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 100000 (leave blank if no purse limit)"
+                  value={newTeamTotalPurse}
+                  onChange={(e) => setNewTeamTotalPurse(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Team Logo URL (Optional)
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="url"
+                    placeholder="https://... (Drive / Image link)"
+                    value={newTeamLogoUrl}
+                    onChange={(e) => setNewTeamLogoUrl(e.target.value)}
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  />
+                  {newTeamLogoUrl.trim() && (
+                    <div className="w-9 h-9 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0">
+                      <img
+                        src={getDriveDirectImageUrl(newTeamLogoUrl.trim())}
+                        alt="Logo preview"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="pt-2 flex items-center justify-end space-x-2">
                 <button
                   type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
+                  onClick={() => {
+                    setIsCreateModalOpen(false);
+                    setEditingTeamId(null);
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
                 >
                   Cancel
@@ -1803,7 +2469,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-xs shadow-md shadow-amber-500/20 cursor-pointer active:scale-95"
                 >
-                  Create Team
+                  {editingTeamId ? 'Save Changes' : 'Create Team'}
                 </button>
               </div>
             </form>
