@@ -11,6 +11,14 @@ import {
   deleteMatch,
   getTeamCompositionRules,
   saveTeamCompositionRules,
+  getAuctionSpotlight,
+  saveAuctionSpotlight,
+  getSquadPriceVisibility,
+  saveSquadPriceVisibility,
+  getSquadPublished,
+  saveSquadPublished,
+  getLastSold,
+  saveLastSold,
 } from '../services/cricket.service.js';
 import { verifyAuth, requireAnyPermission, requireSuperAdmin } from '../middleware/auth.js';
 
@@ -150,6 +158,42 @@ router.put('/cricket/team-rules', verifyAuth, requireAnyPermission(['teams']), a
   try {
     const rules = await saveTeamCompositionRules(req.body);
     res.json(rules);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET public "Next in Auction" spotlight player, price visibility, squad publish flag & last sold
+router.get('/cricket/auction-spotlight', async (req, res, next) => {
+  try {
+    const [player, showPrices, squadPublished, lastSold] = await Promise.all([
+      getAuctionSpotlight(),
+      getSquadPriceVisibility(),
+      getSquadPublished(),
+      getLastSold(),
+    ]);
+    res.json({ success: true, player, showPrices, squadPublished, lastSold });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT set/clear "Next in Auction" spotlight, price visibility, squad publish flag, or last sold
+router.put('/cricket/auction-spotlight', verifyAuth, requireAnyPermission(['teams']), async (req, res, next) => {
+  try {
+    const hasPlayerField = req.body && Object.prototype.hasOwnProperty.call(req.body, 'player');
+    const hasShowPricesField = req.body && typeof req.body.showPrices === 'boolean';
+    const hasPublishedField = req.body && typeof req.body.squadPublished === 'boolean';
+    const hasLastSoldField = req.body && Object.prototype.hasOwnProperty.call(req.body, 'lastSold');
+    const player = hasPlayerField ? await saveAuctionSpotlight(req.body.player ?? null) : await getAuctionSpotlight();
+    const showPrices = hasShowPricesField
+      ? await saveSquadPriceVisibility(req.body.showPrices)
+      : await getSquadPriceVisibility();
+    const squadPublished = hasPublishedField
+      ? await saveSquadPublished(req.body.squadPublished)
+      : await getSquadPublished();
+    const lastSold = hasLastSoldField ? await saveLastSold(req.body.lastSold ?? null) : await getLastSold();
+    res.json({ success: true, player, showPrices, squadPublished, lastSold });
   } catch (error) {
     next(error);
   }

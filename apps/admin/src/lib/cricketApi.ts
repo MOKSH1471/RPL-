@@ -228,3 +228,131 @@ export async function saveTeamRulesToDb(rules: TeamRulesMap): Promise<TeamRulesM
     return null;
   }
 }
+
+export interface AuctionSpotlightPlayer {
+  id: string;
+  registrationId?: string;
+  name: string;
+  role?: string;
+  battingStyle?: string;
+  bowlingStyle?: string;
+  centre?: string;
+  avatarUrl?: string;
+  sportId?: string;
+  league?: string | null;
+  updatedAt?: string;
+}
+
+export interface AuctionSpotlightState {
+  player: AuctionSpotlightPlayer | null;
+  showPrices: boolean;
+  squadPublished: boolean;
+}
+
+export async function fetchAuctionSpotlightState(): Promise<AuctionSpotlightState> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`);
+    if (!res.ok) return { player: null, showPrices: true, squadPublished: true };
+    const data = await res.json();
+    return {
+      player: data?.player || null,
+      showPrices: data?.showPrices !== false,
+      squadPublished: data?.squadPublished !== false,
+    };
+  } catch {
+    return { player: null, showPrices: true, squadPublished: true };
+  }
+}
+
+export async function fetchAuctionSpotlight(): Promise<AuctionSpotlightPlayer | null> {
+  const state = await fetchAuctionSpotlightState();
+  return state.player;
+}
+
+export async function saveAuctionSpotlight(player: AuctionSpotlightPlayer | null): Promise<AuctionSpotlightPlayer | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ player }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.player || null;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving auction spotlight:', err);
+    return null;
+  }
+}
+
+export async function saveSquadPriceVisibility(showPrices: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ showPrices }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.showPrices !== false;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving price visibility:', err);
+    return showPrices;
+  }
+}
+
+export async function saveSquadPublished(squadPublished: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ squadPublished }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.squadPublished !== false;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving squad publish state:', err);
+    return squadPublished;
+  }
+}
+
+export interface LastSoldInfo {
+  playerName: string;
+  playerId?: string;
+  avatarUrl?: string;
+  role?: string;
+  centre?: string;
+  teamName: string;
+  teamColor?: string;
+  soldPrice?: number | null;
+  soldAt?: string;
+}
+
+export async function saveLastSold(lastSold: LastSoldInfo | null): Promise<LastSoldInfo | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ lastSold }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.lastSold || null;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving last sold info:', err);
+    return lastSold;
+  }
+}

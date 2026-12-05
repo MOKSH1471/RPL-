@@ -1,9 +1,32 @@
 import pool, { RPL_DB } from '../config/db.js';
 
+let hasEnsuredPurseColumn = false;
+
+async function ensureTotalPurseColumn() {
+  if (hasEnsuredPurseColumn) return;
+  try {
+    const [cols] = await pool.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rpl_cricket_teams' AND COLUMN_NAME IN ('total_purse', 'group_name')`
+    );
+    const existing = new Set(Array.isArray(cols) ? cols.map((c) => c.COLUMN_NAME) : []);
+    if (!existing.has('total_purse')) {
+      await pool.query(`ALTER TABLE rpl_cricket_teams ADD COLUMN total_purse INT NULL`);
+    }
+    if (!existing.has('group_name')) {
+      await pool.query(`ALTER TABLE rpl_cricket_teams ADD COLUMN group_name VARCHAR(64) NULL`);
+    }
+    hasEnsuredPurseColumn = true;
+  } catch (err) {
+    hasEnsuredPurseColumn = false;
+  }
+}
+
 /**
  * Fetch all teams with squads (optionally filtered by sportId / league)
  */
 export async function getAllTeams({ sportId, league } = {}) {
+  await ensureTotalPurseColumn();
   const conditions = [];
   const params = [];
 
@@ -18,7 +41,7 @@ export async function getAllTeams({ sportId, league } = {}) {
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.query(`SELECT * FROM rpl_cricket_teams ${whereClause} ORDER BY name ASC`, params);
-  return rows.map((r) => {
+  const teams = rows.map((r) => {
     const resolvedSportId = r.sport_id || 'cricket';
     return {
       id: r.id,
@@ -28,15 +51,71 @@ export async function getAllTeams({ sportId, league } = {}) {
       colorCode: r.color_code,
       sportId: resolvedSportId,
       league: r.league ?? (resolvedSportId === 'cricket' ? 'main' : null),
+      groupName: r.group_name || '',
+      totalPurse: r.total_purse !== undefined && r.total_purse !== null ? Number(r.total_purse) : null,
       players: typeof r.players === 'string' ? JSON.parse(r.players) : (r.players || []),
     };
   });
+
+  // Enrich missing avatarUrl / battingStyle / bowlingStyle from rpl_registrations so /squad always has full profiles
+  const enrichIds = new Set();
+  teams.forEach((t) => {
+    (t.players || []).forEach((p) => {
+      if ((!p.avatarUrl || !p.battingStyle || !p.bowlingStyle) && (p.registrationId || p.id)) {
+        enrichIds.add(p.registrationId || p.id);
+      }
+    });
+  });
+
+  if (enrichIds.size > 0) {
+    try {
+      const ids = Array.from(enrichIds);
+      const placeholders = ids.map(() => '?').join(', ');
+      const [regRows] = await pool.query(
+        `SELECT id, player_photo_url, sport_answers FROM ${RPL_DB}.rpl_registrations WHERE id IN (${placeholders})`,
+        ids
+      );
+      const regMap = new Map(regRows.map((rp) => {
+        let sa = {};
+        try {
+          sa = typeof rp.sport_answers === 'string' ? JSON.parse(rp.sport_answers) : (rp.sport_answers || {});
+        } catch (e) {}
+        const cAns = sa.cricket || sa['womens-sports'] || sa['kaccha-pakka'] || {};
+        return [
+          rp.id,
+          {
+            photo: rp.player_photo_url || null,
+            battingStyle: cAns.battingStyle || cAns.batting_style || null,
+            bowlingStyle: cAns.bowlingStyle || cAns.bowling_style || null,
+          },
+        ];
+      }));
+      teams.forEach((t) => {
+        t.players = (t.players || []).map((p) => {
+          const lookupId = p.registrationId || p.id;
+          const info = regMap.get(lookupId);
+          if (!info) return p;
+          return {
+            ...p,
+            avatarUrl: p.avatarUrl || info.photo || undefined,
+            battingStyle: p.battingStyle || info.battingStyle || undefined,
+            bowlingStyle: p.bowlingStyle || info.bowlingStyle || undefined,
+          };
+        });
+      });
+    } catch (photoErr) {
+      // Non-fatal: return teams as-is if enrichment fails
+    }
+  }
+
+  return teams;
 }
 
 /**
  * Create or save a new team with roster
  */
 export async function createTeam(team) {
+  await ensureTotalPurseColumn();
   const id = team.id || `team-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
   const name = team.name || 'New Team';
   const shortName = team.shortName || team.name?.substring(0, 3).toUpperCase() || 'NEW';
@@ -44,11 +123,16 @@ export async function createTeam(team) {
   const colorCode = team.colorCode || '#F59E0B';
   const sportId = team.sportId || 'cricket';
   const league = team.league !== undefined ? team.league : (sportId === 'cricket' ? 'main' : null);
+  const groupName = team.groupName ? String(team.groupName).trim() || null : null;
+  const totalPurse =
+    team.totalPurse !== undefined && team.totalPurse !== null && team.totalPurse !== '' && !Number.isNaN(Number(team.totalPurse))
+      ? Number(team.totalPurse)
+      : null;
   const players = JSON.stringify(team.players || []);
 
   await pool.query(
-    `INSERT INTO rpl_cricket_teams (id, name, short_name, logo_url, color_code, sport_id, league, players)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO rpl_cricket_teams (id, name, short_name, logo_url, color_code, sport_id, league, group_name, total_purse, players)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE 
        name = VALUES(name),
        short_name = VALUES(short_name),
@@ -56,23 +140,31 @@ export async function createTeam(team) {
        color_code = VALUES(color_code),
        sport_id = VALUES(sport_id),
        league = VALUES(league),
+       group_name = VALUES(group_name),
+       total_purse = VALUES(total_purse),
        players = VALUES(players)`,
-    [id, name, shortName, logoUrl, colorCode, sportId, league, players]
+    [id, name, shortName, logoUrl, colorCode, sportId, league, groupName, totalPurse, players]
   );
 
-  return { id, name, shortName, logoUrl, colorCode, sportId, league, players: team.players || [] };
+  return { id, name, shortName, logoUrl, colorCode, sportId, league, groupName: groupName || '', totalPurse, players: team.players || [] };
 }
 
 /**
  * Update an existing team
  */
 export async function updateTeam(id, team) {
+  await ensureTotalPurseColumn();
   const name = team.name;
   const shortName = team.shortName;
   const logoUrl = team.logoUrl;
   const colorCode = team.colorCode;
   const sportId = team.sportId;
   const league = team.league;
+  const groupName = team.groupName ? String(team.groupName).trim() || null : null;
+  const totalPurse =
+    team.totalPurse !== undefined && team.totalPurse !== null && team.totalPurse !== '' && !Number.isNaN(Number(team.totalPurse))
+      ? Number(team.totalPurse)
+      : null;
   const players = JSON.stringify(team.players || []);
 
   await pool.query(
@@ -83,9 +175,11 @@ export async function updateTeam(id, team) {
          color_code = COALESCE(?, color_code),
          sport_id = COALESCE(?, sport_id),
          league = COALESCE(?, league),
+         group_name = ?,
+         total_purse = ?,
          players = ?
      WHERE id = ?`,
-    [name, shortName, logoUrl, colorCode, sportId, league, players, id]
+    [name, shortName, logoUrl, colorCode, sportId, league, groupName, totalPurse, players, id]
   );
 
   return { id, ...team };
@@ -306,4 +400,148 @@ export async function saveTeamCompositionRules(rules) {
     [JSON.stringify(merged)]
   );
   return merged;
+}
+
+/**
+ * Get the currently highlighted "Next in Auction" player from rpl_registration_settings
+ */
+export async function getAuctionSpotlight() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'auction_spotlight_player' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value) {
+      const parsed = typeof rows[0].setting_value === 'string'
+        ? JSON.parse(rows[0].setting_value)
+        : rows[0].setting_value;
+      if (parsed && parsed.id && parsed.name) {
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ [AUCTION SPOTLIGHT] Failed to read:', err.message);
+  }
+  return null;
+}
+
+/**
+ * Set or clear the "Next in Auction" player in rpl_registration_settings
+ */
+export async function saveAuctionSpotlight(player) {
+  const payload = player && player.id && player.name
+    ? {
+        id: String(player.id),
+        registrationId: player.registrationId ? String(player.registrationId) : String(player.id),
+        name: String(player.name),
+        role: player.role ? String(player.role) : undefined,
+        battingStyle: player.battingStyle ? String(player.battingStyle) : undefined,
+        bowlingStyle: player.bowlingStyle ? String(player.bowlingStyle) : undefined,
+        centre: player.centre ? String(player.centre) : undefined,
+        avatarUrl: player.avatarUrl ? String(player.avatarUrl) : undefined,
+        sportId: player.sportId ? String(player.sportId) : 'cricket',
+        league: player.league !== undefined ? player.league : 'main',
+        updatedAt: new Date().toISOString(),
+      }
+    : null;
+
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('auction_spotlight_player', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [payload ? JSON.stringify(payload) : '']
+  );
+  return payload;
+}
+
+/**
+ * Get whether auction sold prices & team purses should be shown publicly on /squad (default true)
+ */
+export async function getSquadPriceVisibility() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'squad_show_prices' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value !== null && rows[0].setting_value !== undefined) {
+      return rows[0].setting_value !== 'false';
+    }
+  } catch (err) {
+    console.warn('⚠️ [SQUAD PRICES] Failed to read:', err.message);
+  }
+  return true;
+}
+
+/**
+ * Set whether auction sold prices & team purses are visible on /squad
+ */
+export async function saveSquadPriceVisibility(showPrices) {
+  const val = showPrices === false ? 'false' : 'true';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('squad_show_prices', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [val]
+  );
+  return val === 'true';
+}
+
+/**
+ * Get whether squads are published publicly on /squad (default true)
+ */
+export async function getSquadPublished() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'squad_published' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value !== null && rows[0].setting_value !== undefined) {
+      return rows[0].setting_value !== 'false';
+    }
+  } catch (err) {
+    console.warn('⚠️ [SQUAD PUBLISHED] Failed to read:', err.message);
+  }
+  return true;
+}
+
+/**
+ * Set whether squads are published publicly on /squad
+ */
+export async function saveSquadPublished(published) {
+  const val = published === false ? 'false' : 'true';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('squad_published', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [val]
+  );
+  return val === 'true';
+}
+
+/**
+ * Get the last sold player info for live /squad display
+ */
+export async function getLastSold() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'auction_last_sold' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value) {
+      return JSON.parse(rows[0].setting_value);
+    }
+  } catch (err) {
+    console.warn('⚠️ [LAST SOLD] Failed to read:', err.message);
+  }
+  return null;
+}
+
+/**
+ * Save or clear the last sold player info
+ */
+export async function saveLastSold(lastSold) {
+  const value = lastSold ? JSON.stringify(lastSold) : '';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('auction_last_sold', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [value]
+  );
+  return lastSold || null;
 }

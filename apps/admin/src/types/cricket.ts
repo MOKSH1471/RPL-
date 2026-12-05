@@ -23,6 +23,7 @@ export interface CricketPlayer {
   paymentStatus?: string;
   gender?: string;
   tags?: string[];
+  soldPrice?: number | null;
 }
 
 export type CricketLeague = 'main' | 'womens' | 'kaccha-pakka';
@@ -57,8 +58,10 @@ export interface CricketTeam {
   shortName: string;
   colorCode: string;
   logoUrl?: string;
+  groupName?: string;
   sportId?: string;
   league?: CricketLeague | string | null;
+  totalPurse?: number | null;
   players: CricketPlayer[];
 }
 
