@@ -13,10 +13,9 @@ interface MatchDetailsModalProps {
 
 export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onClose }) => {
   useEscapeKey(Boolean(match), onClose);
-  if (!match) return null;
 
   const [selectedInningsNum, setSelectedInningsNum] = useState<1 | 2>(
-    match.currentInningsNumber || 1
+    match?.currentInningsNumber || 1
   );
   const [showBoundaryAnimation, setShowBoundaryAnimation] = useState(false);
   const [boundaryRuns, setBoundaryRuns] = useState<4 | 6>(6);
@@ -68,6 +67,8 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onC
       }
     }
   }, [match]);
+
+  if (!match) return null;
 
   const innings: InningsState | undefined =
     selectedInningsNum === 1 ? match.innings1 : match.innings2;

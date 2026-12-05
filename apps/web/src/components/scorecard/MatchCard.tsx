@@ -216,9 +216,19 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             {renderTeamEmblem(team1.colorCode, team1.shortName)}
             <div className="flex items-center space-x-1.5 truncate">
-              <span className="font-bold text-slate-900 text-sm sm:text-base tracking-tight truncate group-hover:text-amber-800 transition-colors">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (team1.id) {
+                    window.location.hash = `/squad?team=${encodeURIComponent(team1.id)}`;
+                  }
+                }}
+                className="font-bold text-slate-900 text-sm sm:text-base tracking-tight truncate hover:text-amber-700 hover:underline transition-colors text-left cursor-pointer"
+                title="View team squad"
+              >
                 {team1.name}
-              </span>
+              </button>
               {isTeam1Batting && (
                 <span className="text-[11px] text-amber-700 font-bold px-1.5 py-0.2 rounded-md bg-amber-100/80 shrink-0">
                   Batting
@@ -238,9 +248,19 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             {renderTeamEmblem(team2.colorCode, team2.shortName)}
             <div className="flex items-center space-x-1.5 truncate">
-              <span className="font-bold text-slate-900 text-sm sm:text-base tracking-tight truncate group-hover:text-amber-800 transition-colors">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (team2.id) {
+                    window.location.hash = `/squad?team=${encodeURIComponent(team2.id)}`;
+                  }
+                }}
+                className="font-bold text-slate-900 text-sm sm:text-base tracking-tight truncate hover:text-amber-700 hover:underline transition-colors text-left cursor-pointer"
+                title="View team squad"
+              >
                 {team2.name}
-              </span>
+              </button>
               {isTeam2Batting && (
                 <span className="text-[11px] text-amber-700 font-bold px-1.5 py-0.2 rounded-md bg-amber-100/80 shrink-0">
                   Batting

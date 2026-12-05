@@ -19,6 +19,10 @@ import {
   saveSquadPublished,
   getLastSold,
   saveLastSold,
+  getSchedulePublished,
+  saveSchedulePublished,
+  getScorecardPublished,
+  saveScorecardPublished,
 } from '../services/cricket.service.js';
 import { verifyAuth, requireAnyPermission, requireSuperAdmin } from '../middleware/auth.js';
 
@@ -163,27 +167,31 @@ router.put('/cricket/team-rules', verifyAuth, requireAnyPermission(['teams']), a
   }
 });
 
-// GET public "Next in Auction" spotlight player, price visibility, squad publish flag & last sold
+// GET public "Next in Auction" spotlight player, price visibility, squad/schedule/scorecard publish flags & last sold
 router.get('/cricket/auction-spotlight', async (req, res, next) => {
   try {
-    const [player, showPrices, squadPublished, lastSold] = await Promise.all([
+    const [player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished] = await Promise.all([
       getAuctionSpotlight(),
       getSquadPriceVisibility(),
       getSquadPublished(),
       getLastSold(),
+      getSchedulePublished(),
+      getScorecardPublished(),
     ]);
-    res.json({ success: true, player, showPrices, squadPublished, lastSold });
+    res.json({ success: true, player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished });
   } catch (error) {
     next(error);
   }
 });
 
-// PUT set/clear "Next in Auction" spotlight, price visibility, squad publish flag, or last sold
+// PUT set/clear "Next in Auction" spotlight, price visibility, squad/schedule/scorecard publish flags, or last sold
 router.put('/cricket/auction-spotlight', verifyAuth, requireAnyPermission(['teams']), async (req, res, next) => {
   try {
     const hasPlayerField = req.body && Object.prototype.hasOwnProperty.call(req.body, 'player');
     const hasShowPricesField = req.body && typeof req.body.showPrices === 'boolean';
     const hasPublishedField = req.body && typeof req.body.squadPublished === 'boolean';
+    const hasSchedulePublishedField = req.body && typeof req.body.schedulePublished === 'boolean';
+    const hasScorecardPublishedField = req.body && typeof req.body.scorecardPublished === 'boolean';
     const hasLastSoldField = req.body && Object.prototype.hasOwnProperty.call(req.body, 'lastSold');
     const player = hasPlayerField ? await saveAuctionSpotlight(req.body.player ?? null) : await getAuctionSpotlight();
     const showPrices = hasShowPricesField
@@ -192,8 +200,14 @@ router.put('/cricket/auction-spotlight', verifyAuth, requireAnyPermission(['team
     const squadPublished = hasPublishedField
       ? await saveSquadPublished(req.body.squadPublished)
       : await getSquadPublished();
+    const schedulePublished = hasSchedulePublishedField
+      ? await saveSchedulePublished(req.body.schedulePublished)
+      : await getSchedulePublished();
+    const scorecardPublished = hasScorecardPublishedField
+      ? await saveScorecardPublished(req.body.scorecardPublished)
+      : await getScorecardPublished();
     const lastSold = hasLastSoldField ? await saveLastSold(req.body.lastSold ?? null) : await getLastSold();
-    res.json({ success: true, player, showPrices, squadPublished, lastSold });
+    res.json({ success: true, player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished });
   } catch (error) {
     next(error);
   }

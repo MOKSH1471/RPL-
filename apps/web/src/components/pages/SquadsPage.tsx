@@ -12,9 +12,11 @@ import {
   Copy,
   Check,
   Zap,
+  Calendar,
+  Clock,
 } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
-import { fetchPublicSquads, fetchAuctionSpotlight, AuctionSpotlightPlayer, LastSoldInfo, PublicSquadPlayer, PublicSquadTeam } from '@/lib/api';
+import { fetchPublicSquads, fetchAuctionSpotlight, fetchPublicMatches, AuctionSpotlightPlayer, LastSoldInfo, PublicSquadPlayer, PublicSquadTeam, PublicScheduledMatch } from '@/lib/api';
 import { getDriveDirectImageUrl } from '@/lib/exportUtils';
 import { getHistoricalCricketStats } from '@/lib/cricketStatsUtils';
 
@@ -252,6 +254,53 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
     player: PublicSquadPlayer;
     team: PublicSquadTeam;
   } | null>(null);
+  const [scheduleModalTeam, setScheduleModalTeam] = useState<PublicSquadTeam | null>(null);
+  const [teamScheduleMatches, setTeamScheduleMatches] = useState<PublicScheduledMatch[]>([]);
+  const [loadingTeamSchedule, setLoadingTeamSchedule] = useState(false);
+
+  const handleOpenTeamSchedule = async (team: PublicSquadTeam) => {
+    setScheduleModalTeam(team);
+    setLoadingTeamSchedule(true);
+    try {
+      const all = await fetchPublicMatches();
+      const tName = team.name.trim().toLowerCase();
+      const filtered = all.filter(
+        (m) =>
+          m.teamA?.id === team.id ||
+          m.teamB?.id === team.id ||
+          (m.teamA?.name || '').trim().toLowerCase() === tName ||
+          (m.teamB?.name || '').trim().toLowerCase() === tName
+      );
+      if (filtered.length === 0 && isPreviewMode) {
+        setTeamScheduleMatches([
+          {
+            id: `preview-sched-${team.id}-1`,
+            matchNumber: 1,
+            stage: `League Match${team.groupName ? ` • ${team.groupName}` : ''}`,
+            scheduledAt: '2026-12-10T18:00:00',
+            oversPerSide: (team.sportId || 'cricket') === 'cricket' ? 8 : undefined,
+            status: 'upcoming',
+            teamA: { id: team.id, name: team.name, shortName: team.shortName },
+            teamB: { id: 'opp-1', name: 'RPL Challengers (Sample)', shortName: 'RCH' },
+          },
+          {
+            id: `preview-sched-${team.id}-2`,
+            matchNumber: 4,
+            stage: `League Match${team.groupName ? ` • ${team.groupName}` : ''}`,
+            scheduledAt: '2026-12-11T20:00:00',
+            oversPerSide: (team.sportId || 'cricket') === 'cricket' ? 8 : undefined,
+            status: 'upcoming',
+            teamA: { id: 'opp-2', name: 'RPL Titans (Sample)', shortName: 'RTT' },
+            teamB: { id: team.id, name: team.name, shortName: team.shortName },
+          },
+        ]);
+      } else {
+        setTeamScheduleMatches(filtered);
+      }
+    } finally {
+      setLoadingTeamSchedule(false);
+    }
+  };
 
   useEffect(() => {
     if (!selectedPlayerModal) return;
@@ -466,16 +515,27 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
             <span>Back to Home</span>
           </button>
 
-          {/* Right: Brand */}
-          <div className="flex items-center gap-2">
-            <img
-              src="/rpl-logo.png"
-              alt="RPL Logo"
-              className="h-6 w-auto object-contain drop-shadow-2xs"
-            />
-            <span className="text-xs font-black uppercase tracking-wider text-slate-900 font-display">
-              Teams &amp; Squads
-            </span>
+          {/* Right: Brand + Quick Switch */}
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                window.location.hash = '/scorecard';
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Live Scorecard →
+            </button>
+            <div className="flex items-center gap-2">
+              <img
+                src="/rpl-logo.png"
+                alt="RPL Logo"
+                className="h-6 w-auto object-contain drop-shadow-2xs"
+              />
+              <span className="hidden sm:inline text-xs font-black uppercase tracking-wider text-slate-900 font-display">
+                Teams &amp; Squads
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -996,6 +1056,15 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                         <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-extrabold">
                           {players.length} {players.length === 1 ? 'Player' : 'Players'}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTeamSchedule(team)}
+                          className="p-1.5 sm:px-2.5 sm:py-1 rounded-full bg-slate-100 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-900 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          title="View this team's match schedule"
+                        >
+                          <Calendar className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Schedule</span>
+                        </button>
                         {/* 4. Copy Squad Button */}
                         <button
                           type="button"
@@ -1182,6 +1251,87 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
         onRegisterClick={onRegisterClick}
         onCheckPassClick={onCheckPassClick}
       />
+
+      {/* Team Schedule Modal */}
+      {scheduleModalTeam && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setScheduleModalTeam(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-2 w-full" style={{ backgroundColor: scheduleModalTeam.colorCode || '#D97706' }} />
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-700">
+                    Team Schedule
+                  </span>
+                  <h3 className="text-lg font-black text-slate-900">{scheduleModalTeam.name}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScheduleModalTeam(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  aria-label="Close schedule modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {loadingTeamSchedule ? (
+                <div className="py-10 flex flex-col items-center gap-2 text-slate-500">
+                  <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
+                  <span className="text-xs font-semibold">Loading fixtures...</span>
+                </div>
+              ) : teamScheduleMatches.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5 bg-slate-50 rounded-2xl border border-slate-200/80">
+                  <Calendar className="w-7 h-7 text-amber-500 mx-auto" />
+                  <p className="text-sm font-extrabold text-slate-800">No matches scheduled yet</p>
+                  <p className="text-xs text-slate-500">Fixtures for this team will appear here once scheduled.</p>
+                </div>
+              ) : (
+                <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
+                  {teamScheduleMatches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setScheduleModalTeam(null);
+                        window.location.hash = `/scorecard?match=${encodeURIComponent(m.id)}`;
+                      }}
+                      className="w-full text-left p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50/70 border border-slate-200 hover:border-amber-300 transition-colors space-y-2 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <span>Match #{m.matchNumber || '-'} • {m.stage || 'League Match'}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                          {m.status || 'upcoming'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-900">
+                        <span className="truncate">{m.teamA?.name || 'Team A'}</span>
+                        <span className="text-amber-600 shrink-0">VS</span>
+                        <span className="truncate text-right">{m.teamB?.name || 'Team B'}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold">
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          {m.scheduledAt ? new Date(m.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Time TBA'}
+                        </span>
+                        <span className="text-amber-700 font-bold">
+                          {m.oversPerSide ? `${m.oversPerSide} Overs • ` : ''}View Scorecard →
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Player Profile Modal */}
       {selectedPlayerModal && (() => {

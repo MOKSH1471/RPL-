@@ -247,20 +247,24 @@ export interface AuctionSpotlightState {
   player: AuctionSpotlightPlayer | null;
   showPrices: boolean;
   squadPublished: boolean;
+  schedulePublished: boolean;
+  scorecardPublished: boolean;
 }
 
 export async function fetchAuctionSpotlightState(): Promise<AuctionSpotlightState> {
   try {
     const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`);
-    if (!res.ok) return { player: null, showPrices: true, squadPublished: true };
+    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false };
     const data = await res.json();
     return {
       player: data?.player || null,
       showPrices: data?.showPrices !== false,
       squadPublished: data?.squadPublished !== false,
+      schedulePublished: data?.schedulePublished === true,
+      scorecardPublished: data?.scorecardPublished === true,
     };
   } catch {
-    return { player: null, showPrices: true, squadPublished: true };
+    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false };
   }
 }
 
@@ -323,6 +327,44 @@ export async function saveSquadPublished(squadPublished: boolean): Promise<boole
   } catch (err) {
     console.error('⚠️ [CRICKET API] Error saving squad publish state:', err);
     return squadPublished;
+  }
+}
+
+export async function saveSchedulePublished(schedulePublished: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ schedulePublished }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.schedulePublished === true;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving schedule publish state:', err);
+    return schedulePublished;
+  }
+}
+
+export async function saveScorecardPublished(scorecardPublished: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ scorecardPublished }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.scorecardPublished === true;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving scorecard publish state:', err);
+    return scorecardPublished;
   }
 }
 

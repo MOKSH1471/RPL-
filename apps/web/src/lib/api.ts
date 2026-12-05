@@ -311,6 +311,8 @@ export interface AuctionSpotlightResponse {
   player: AuctionSpotlightPlayer | null;
   showPrices: boolean;
   squadPublished: boolean;
+  schedulePublished: boolean;
+  scorecardPublished: boolean;
   lastSold: LastSoldInfo | null;
 }
 
@@ -319,16 +321,44 @@ export async function fetchAuctionSpotlight(): Promise<AuctionSpotlightResponse>
     const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
       cache: 'no-store',
     });
-    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, lastSold: null };
+    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, lastSold: null };
     const data = await res.json().catch(() => ({}));
     return {
       player: data?.player || null,
       showPrices: data?.showPrices !== false,
       squadPublished: data?.squadPublished !== false,
+      schedulePublished: data?.schedulePublished === true,
+      scorecardPublished: data?.scorecardPublished === true,
       lastSold: data?.lastSold || null,
     };
   } catch {
-    return { player: null, showPrices: true, squadPublished: true, lastSold: null };
+    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, lastSold: null };
+  }
+}
+
+export interface PublicScheduledMatch {
+  id: string;
+  tournamentName?: string;
+  matchNumber?: number;
+  stage?: string;
+  scheduledAt?: string;
+  oversPerSide?: number;
+  status?: 'upcoming' | 'live' | 'completed' | string;
+  teamA?: { id: string; name: string; shortName?: string; colorCode?: string; sportId?: string; groupName?: string };
+  teamB?: { id: string; name: string; shortName?: string; colorCode?: string; sportId?: string; groupName?: string };
+  resultSummary?: string;
+}
+
+export async function fetchPublicMatches(): Promise<PublicScheduledMatch[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/matches`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.matches)) return data.matches;
+    return [];
+  } catch {
+    return [];
   }
 }
 

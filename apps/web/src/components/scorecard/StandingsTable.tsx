@@ -62,9 +62,18 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ standings }) => 
                         className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full shrink-0"
                         style={{ backgroundColor: team.colorCode || '#F59E0B' }}
                       />
-                      <span className="font-bold text-slate-900 truncate text-xs sm:text-sm">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (team.teamId) {
+                            window.location.hash = `/squad?team=${encodeURIComponent(team.teamId)}`;
+                          }
+                        }}
+                        className="font-bold text-slate-900 hover:text-amber-700 hover:underline truncate text-xs sm:text-sm text-left cursor-pointer transition-colors"
+                        title="View team squad"
+                      >
                         {team.teamName}
-                      </span>
+                      </button>
                       <span className="text-[10px] text-slate-400 uppercase font-mono shrink-0 hidden xs:inline">
                         ({team.shortName})
                       </span>

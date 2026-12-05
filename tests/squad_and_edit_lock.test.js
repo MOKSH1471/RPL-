@@ -55,3 +55,69 @@ test('Web getHistoricalCricketStats resolves S6-S8 stats by registrationId', () 
   assert.ok(viral, 'Expected S6-S8 stats for Viral K. Sheth');
   assert.ok(viral.batting && viral.batting.matches > 0);
 });
+
+test('Squad visibility flags default to true and respect explicit false', () => {
+  const parseState = (data) => ({
+    player: data?.player || null,
+    showPrices: data?.showPrices !== false,
+    squadPublished: data?.squadPublished !== false,
+    lastSold: data?.lastSold || null,
+  });
+
+  assert.deepEqual(parseState({}), {
+    player: null,
+    showPrices: true,
+    squadPublished: true,
+    lastSold: null,
+  });
+
+  assert.deepEqual(parseState({ showPrices: false, squadPublished: false }), {
+    player: null,
+    showPrices: false,
+    squadPublished: false,
+    lastSold: null,
+  });
+});
+
+test('Team groupName normalization, filtering, and alphabetical grouping', () => {
+  const normalizeGroup = (val) => (val ? String(val).trim() || null : null);
+  assert.equal(normalizeGroup('  Group A  '), 'Group A');
+  assert.equal(normalizeGroup('   '), null);
+  assert.equal(normalizeGroup(undefined), null);
+
+  const teams = [
+    { id: 't1', name: 'Zebra', groupName: 'Group B' },
+    { id: 't2', name: 'Alpha', groupName: 'Group A' },
+    { id: 't3', name: 'Beta', groupName: '' },
+  ];
+  const groups = Array.from(new Set(teams.map((t) => t.groupName.trim()).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b)
+  );
+  assert.deepEqual(groups, ['Group A', 'Group B']);
+});
+
+test('Shareable team deep-link parses ?team= from hash or search', () => {
+  const extractTeamIds = (hash, search) => {
+    const hashQuery = hash.split('?')[1] || '';
+    const params = new URLSearchParams(hashQuery || search);
+    const teamParam = params.get('team');
+    return teamParam ? [teamParam] : [];
+  };
+
+  assert.deepEqual(extractTeamIds('#/squad?team=team-123', ''), ['team-123']);
+  assert.deepEqual(extractTeamIds('#/squad', '?team=team-456'), ['team-456']);
+  assert.deepEqual(extractTeamIds('#/squad', ''), []);
+});
+
+test('Last Sold spotlight respects showPrices flag', () => {
+  const lastSold = {
+    playerName: 'Viral K. Sheth',
+    teamName: 'Aashray Strikers',
+    soldPrice: 18000,
+  };
+  const shouldShowPrice = (showPrices, info) =>
+    Boolean(showPrices && info.soldPrice !== undefined && info.soldPrice !== null);
+
+  assert.equal(shouldShowPrice(true, lastSold), true);
+  assert.equal(shouldShowPrice(false, lastSold), false);
+});

@@ -545,3 +545,65 @@ export async function saveLastSold(lastSold) {
   );
   return lastSold || null;
 }
+
+/**
+ * Get whether live schedule is published on /schedule (default false)
+ */
+export async function getSchedulePublished() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'schedule_published' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value !== null && rows[0].setting_value !== undefined) {
+      return rows[0].setting_value === 'true';
+    }
+  } catch (err) {
+    console.warn('⚠️ [SCHEDULE PUBLISHED] Failed to read:', err.message);
+  }
+  return false;
+}
+
+/**
+ * Set whether live schedule is published on /schedule
+ */
+export async function saveSchedulePublished(published) {
+  const val = published === true ? 'true' : 'false';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('schedule_published', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [val]
+  );
+  return val === 'true';
+}
+
+/**
+ * Get whether live scorecard is published on /scorecard (default false)
+ */
+export async function getScorecardPublished() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'scorecard_published' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value !== null && rows[0].setting_value !== undefined) {
+      return rows[0].setting_value === 'true';
+    }
+  } catch (err) {
+    console.warn('⚠️ [SCORECARD PUBLISHED] Failed to read:', err.message);
+  }
+  return false;
+}
+
+/**
+ * Set whether live scorecard is published on /scorecard
+ */
+export async function saveScorecardPublished(published) {
+  const val = published === true ? 'true' : 'false';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('scorecard_published', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [val]
+  );
+  return val === 'true';
+}

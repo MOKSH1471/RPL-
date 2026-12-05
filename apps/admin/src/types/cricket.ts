@@ -157,7 +157,18 @@ export interface CricketMatch {
   matchNumber: number;
   stage: string;
   venue: string;
+  scheduledAt?: string;
   oversPerSide: number;
+  sportConfig?: {
+    halfDurationMins?: number;
+    allowPenalties?: boolean;
+    bestOfSets?: 3 | 5;
+    matchType?: 'Singles' | 'Doubles' | 'Team Tie';
+    pointsPerSet?: number;
+    carromType?: 'Singles' | 'Doubles';
+    targetPoints?: number;
+    maxBoards?: number;
+  };
   teamA: CricketTeam;
   teamB: CricketTeam;
   tossWinnerId: string;

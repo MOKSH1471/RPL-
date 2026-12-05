@@ -24,6 +24,8 @@ import {
   ArrowDown,
   X,
   UserPlus,
+  Upload,
+  Download,
 } from 'lucide-react';
 import { CricketMatch, CricketTeam, CricketPlayer } from '@/types/cricket';
 import { DEFAULT_TEAMS, createConfiguredMatch } from '@/lib/cricketMockData';
@@ -45,21 +47,35 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
 }) => {
   const [currentStep, setCurrentStep] = useState<WizardStep>('details');
   const [teams, setTeams] = useState<CricketTeam[]>([]);
+  const [allTeams, setAllTeams] = useState<CricketTeam[]>([]);
 
   // Step 1: Match Details
   const [matchNumber, setMatchNumber] = useState<number>(nextMatchNumber);
   const [tournamentName, setTournamentName] = useState('RPL Season 9 Premier Cup');
   const [stage, setStage] = useState('League Match');
   const [venue, setVenue] = useState('RPL Main Stadium (Under Floodlights)');
+  const [scheduledAt, setScheduledAt] = useState<string>('');
   const [oversInput, setOversInput] = useState<number>(8);
+  const bulkCsvInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [selectedSport, setSelectedSport] = useState<'cricket' | 'football' | 'table-tennis' | 'carrom'>('cricket');
+  const [halfDurationMins, setHalfDurationMins] = useState<number>(20);
+  const [allowPenalties, setAllowPenalties] = useState<boolean>(false);
+  const [bestOfSets, setBestOfSets] = useState<3 | 5>(3);
+  const [ttMatchType, setTtMatchType] = useState<'Singles' | 'Doubles' | 'Team Tie'>('Singles');
+  const [pointsPerSet, setPointsPerSet] = useState<number>(11);
+  const [carromType, setCarromType] = useState<'Singles' | 'Doubles'>('Singles');
+  const [targetPoints, setTargetPoints] = useState<number>(25);
+  const [maxBoards, setMaxBoards] = useState<number>(8);
   const [selectedLeague, setSelectedLeague] = useState<'all' | 'main' | 'womens' | 'kaccha-pakka'>('main');
   const [selectedTeamAId, setSelectedTeamAId] = useState<string>('');
   const [selectedTeamBId, setSelectedTeamBId] = useState<string>('');
 
   const leagueFilteredTeams = React.useMemo(() => {
-    if (selectedLeague === 'all') return teams;
-    return teams.filter((t) => (t.league || 'main') === selectedLeague);
-  }, [teams, selectedLeague]);
+    const pool = allTeams.length > 0 ? allTeams : teams;
+    const bySport = pool.filter((t) => (t.sportId || 'cricket').toLowerCase() === selectedSport);
+    if (selectedSport !== 'cricket' || selectedLeague === 'all') return bySport;
+    return bySport.filter((t) => (t.league || 'main') === selectedLeague);
+  }, [allTeams, teams, selectedSport, selectedLeague]);
 
   const formatLeagueTag = (league?: string | null) => {
     if (league === 'womens') return "Women's";
@@ -67,10 +83,12 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
     return 'Main';
   };
 
-  // Load cricket teams from MySQL Database (excludes Football/TT/Carrom teams)
+  // Load teams from MySQL Database (Cricket for single-match wizard, all sports for bulk upload)
   React.useEffect(() => {
     fetchCricketTeamsFromDb().then((dbTeams) => {
-      const cricketTeams = (dbTeams || []).filter((t) => !t.sportId || t.sportId === 'cricket');
+      const list = dbTeams || [];
+      setAllTeams(list);
+      const cricketTeams = list.filter((t) => !t.sportId || t.sportId === 'cricket');
       setTeams(cricketTeams);
       const initialPool = cricketTeams.filter((t) => (t.league || 'main') === 'main');
       const pool = initialPool.length > 0 ? initialPool : cricketTeams;
@@ -98,7 +116,141 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const handleDownloadSampleScheduleCsv = () => {
+    const t1 = teams[0]?.name || 'Aashray Strikers';
+    const t2 = teams[1]?.name || 'Shrimad Royals';
+    const t3 = teams[2]?.name || t1;
+    const t4 = teams[3]?.name || t2;
+    const header = 'Match Number,Sport,Team A,Team B,Date & Time (YYYY-MM-DD HH:mm),Stage,Overs';
+    const rows = [
+      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-10 18:00","League Match",8`,
+      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-10 20:00","League Match",8`,
+    ];
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'rpl_sample_schedule.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBulkScheduleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      alert('CSV file must have a header row and at least one match row.');
+      return;
+    }
+
+    const parseCsvLine = (line: string) => {
+      const out: string[] = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    const normalizeSport = (raw: string) => {
+      const s = (raw || 'cricket').trim().toLowerCase();
+      if (s.includes('foot')) return 'football';
+      if (s.includes('table') || s === 'tt') return 'table-tennis';
+      if (s.includes('carrom')) return 'carrom';
+      return 'cricket';
+    };
+
+    const findTeam = (sportId: string, nameOrShort: string) => {
+      const q = nameOrShort.trim().toLowerCase();
+      const pool = allTeams.length > 0 ? allTeams : teams;
+      return pool.find(
+        (t) =>
+          (t.sportId || 'cricket').toLowerCase() === sportId &&
+          (t.name.toLowerCase() === q || (t.shortName || '').toLowerCase() === q)
+      );
+    };
+
+    let createdCount = 0;
+    const skipped: string[] = [];
+    const baseTs = Date.now();
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const [mNumRaw, sportRaw, tAName, tBName, dtRaw, rowStage, rowOvers] = cols;
+      if (!tAName || !tBName) continue;
+      const sportId = normalizeSport(sportRaw);
+      const tA = findTeam(sportId, tAName);
+      const tB = findTeam(sportId, tBName);
+      if (!tA || !tB || tA.id === tB.id) {
+        skipped.push(`Row ${i + 1}: [${sportId}] "${tAName}" vs "${tBName}"`);
+        continue;
+      }
+      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 8));
+      const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
+      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
+      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
+      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.shortName} Bowler 1`, role: 'Bowler' as const };
+
+      const upcomingMatch: CricketMatch = {
+        id: `match-rpl-${baseTs}-${i}`,
+        tournamentName,
+        matchNumber: mNum,
+        stage: rowStage || 'League Match',
+        venue,
+        scheduledAt: dtRaw || undefined,
+        oversPerSide: validOvers,
+        teamA: tA,
+        teamB: tB,
+        tossWinnerId: '',
+        tossDecision: 'bat',
+        status: 'upcoming',
+        currentInningsNumber: 1,
+        innings1: {
+          inningsNumber: 1,
+          battingTeamId: tA.id,
+          bowlingTeamId: tB.id,
+          totalRuns: 0,
+          totalWickets: 0,
+          legalBallsBowled: 0,
+          extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0, total: 0 },
+          activeStrikerId: sPlayer.id,
+          activeNonStrikerId: nsPlayer.id,
+          activeBowlerId: bPlayer.id,
+          batsmen: [],
+          bowlers: [],
+          balls: [],
+          currentOverBalls: [],
+          fallOfWickets: [],
+          isCompleted: false,
+        },
+        streamOverlayToken: `rpl-live-${Math.random().toString(36).substring(2, 8)}`,
+      };
+      onMatchCreated(upcomingMatch);
+      createdCount++;
+    }
+
+    alert(
+      `Scheduled ${createdCount} match(es).${
+        skipped.length > 0 ? `\n\nSkipped ${skipped.length} row(s) (team not found or identical):\n${skipped.join('\n')}` : ''
+      }`
+    );
+  };
+
+  return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   // Step 3 & 4: Lineups and Openers
@@ -223,6 +375,15 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       nonStrikerId: nonStrikerId || battingTeam.players[1]?.id,
       openingBowlerId: openingBowlerId || bowlingTeam.players[bowlingTeam.players.length - 1]?.id,
     });
+    if (scheduledAt) createdMatch.scheduledAt = scheduledAt;
+    if (selectedSport !== 'cricket') {
+      createdMatch.sportConfig =
+        selectedSport === 'football'
+          ? { halfDurationMins, allowPenalties }
+          : selectedSport === 'table-tennis'
+            ? { bestOfSets, matchType: ttMatchType, pointsPerSet }
+            : { carromType, targetPoints, maxBoards };
+    }
 
     onMatchCreated(createdMatch);
   };
@@ -251,7 +412,18 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       matchNumber,
       stage,
       venue,
+      scheduledAt: scheduledAt || undefined,
       oversPerSide: validOvers,
+      ...(selectedSport !== 'cricket'
+        ? {
+            sportConfig:
+              selectedSport === 'football'
+                ? { halfDurationMins, allowPenalties }
+                : selectedSport === 'table-tennis'
+                  ? { bestOfSets, matchType: ttMatchType, pointsPerSet }
+                  : { carromType, targetPoints, maxBoards },
+          }
+        : {}),
       teamA,
       teamB,
       tossWinnerId: effectiveTossWinnerId,
@@ -324,6 +496,140 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
     { id: 'openers', label: 'Crease Setup', num: 4 },
   ];
 
+  const handleDownloadSampleScheduleCsv = () => {
+    const t1 = teams[0]?.name || 'Aashray Strikers';
+    const t2 = teams[1]?.name || 'Shrimad Royals';
+    const t3 = teams[2]?.name || t1;
+    const t4 = teams[3]?.name || t2;
+    const header = 'Match Number,Sport,Team A,Team B,Date & Time (YYYY-MM-DD HH:mm),Stage,Overs';
+    const rows = [
+      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-10 18:00","League Match",8`,
+      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-10 20:00","League Match",8`,
+    ];
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'rpl_sample_schedule.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBulkScheduleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      alert('CSV file must have a header row and at least one match row.');
+      return;
+    }
+
+    const parseCsvLine = (line: string) => {
+      const out: string[] = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    const normalizeSport = (raw: string) => {
+      const s = (raw || 'cricket').trim().toLowerCase();
+      if (s.includes('foot')) return 'football';
+      if (s.includes('table') || s === 'tt') return 'table-tennis';
+      if (s.includes('carrom')) return 'carrom';
+      return 'cricket';
+    };
+
+    const findTeam = (sportId: string, nameOrShort: string) => {
+      const q = nameOrShort.trim().toLowerCase();
+      const pool = allTeams.length > 0 ? allTeams : teams;
+      return pool.find(
+        (t) =>
+          (t.sportId || 'cricket').toLowerCase() === sportId &&
+          (t.name.toLowerCase() === q || (t.shortName || '').toLowerCase() === q)
+      );
+    };
+
+    let createdCount = 0;
+    const skipped: string[] = [];
+    const baseTs = Date.now();
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const [mNumRaw, sportRaw, tAName, tBName, dtRaw, rowStage, rowOvers] = cols;
+      if (!tAName || !tBName) continue;
+      const sportId = normalizeSport(sportRaw);
+      const tA = findTeam(sportId, tAName);
+      const tB = findTeam(sportId, tBName);
+      if (!tA || !tB || tA.id === tB.id) {
+        skipped.push(`Row ${i + 1}: [${sportId}] "${tAName}" vs "${tBName}"`);
+        continue;
+      }
+      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 8));
+      const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
+      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
+      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
+      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.shortName} Bowler 1`, role: 'Bowler' as const };
+
+      const upcomingMatch: CricketMatch = {
+        id: `match-rpl-${baseTs}-${i}`,
+        tournamentName,
+        matchNumber: mNum,
+        stage: rowStage || 'League Match',
+        venue,
+        scheduledAt: dtRaw || undefined,
+        oversPerSide: validOvers,
+        teamA: tA,
+        teamB: tB,
+        tossWinnerId: '',
+        tossDecision: 'bat',
+        status: 'upcoming',
+        currentInningsNumber: 1,
+        innings1: {
+          inningsNumber: 1,
+          battingTeamId: tA.id,
+          bowlingTeamId: tB.id,
+          totalRuns: 0,
+          totalWickets: 0,
+          legalBallsBowled: 0,
+          extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0, total: 0 },
+          activeStrikerId: sPlayer.id,
+          activeNonStrikerId: nsPlayer.id,
+          activeBowlerId: bPlayer.id,
+          batsmen: [],
+          bowlers: [],
+          balls: [],
+          currentOverBalls: [],
+          fallOfWickets: [],
+          isCompleted: false,
+        },
+        streamOverlayToken: `rpl-live-${Math.random().toString(36).substring(2, 8)}`,
+      };
+      onMatchCreated(upcomingMatch);
+      createdCount++;
+    }
+
+    alert(
+      `Scheduled ${createdCount} match(es).${
+        skipped.length > 0 ? `\n\nSkipped ${skipped.length} row(s) (team not found or identical):\n${skipped.join('\n')}` : ''
+      }`
+    );
+  };
+
   return (
     <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden text-slate-900 font-sans">
       {/* ── Wizard Header ── */}
@@ -342,6 +648,33 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
           </div>
 
           <div className="flex items-center space-x-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={handleDownloadSampleScheduleCsv}
+              className="px-3 py-2 rounded-xl bg-white/90 hover:bg-white text-slate-900 font-bold text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
+              title="Download sample Excel/CSV schedule template"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Sample Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => bulkCsvInputRef.current?.click()}
+              className="px-3 py-2 rounded-xl bg-white/90 hover:bg-white text-slate-900 font-bold text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
+              title="Bulk upload match schedule from CSV/Excel"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Bulk Upload</span>
+            </button>
+            <input
+              ref={bulkCsvInputRef}
+              type="file"
+              accept=".csv,.txt"
+              onChange={handleBulkScheduleUpload}
+              className="hidden"
+            />
+
             <button
               type="button"
               disabled={!canScheduleMatch}
@@ -376,7 +709,141 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
               (currentStep === 'openers' && idx < 3);
             const isCurrent = currentStep === s.id;
 
-            return (
+            const handleDownloadSampleScheduleCsv = () => {
+    const t1 = teams[0]?.name || 'Aashray Strikers';
+    const t2 = teams[1]?.name || 'Shrimad Royals';
+    const t3 = teams[2]?.name || t1;
+    const t4 = teams[3]?.name || t2;
+    const header = 'Match Number,Sport,Team A,Team B,Date & Time (YYYY-MM-DD HH:mm),Stage,Overs';
+    const rows = [
+      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-10 18:00","League Match",8`,
+      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-10 20:00","League Match",8`,
+    ];
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'rpl_sample_schedule.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBulkScheduleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      alert('CSV file must have a header row and at least one match row.');
+      return;
+    }
+
+    const parseCsvLine = (line: string) => {
+      const out: string[] = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    const normalizeSport = (raw: string) => {
+      const s = (raw || 'cricket').trim().toLowerCase();
+      if (s.includes('foot')) return 'football';
+      if (s.includes('table') || s === 'tt') return 'table-tennis';
+      if (s.includes('carrom')) return 'carrom';
+      return 'cricket';
+    };
+
+    const findTeam = (sportId: string, nameOrShort: string) => {
+      const q = nameOrShort.trim().toLowerCase();
+      const pool = allTeams.length > 0 ? allTeams : teams;
+      return pool.find(
+        (t) =>
+          (t.sportId || 'cricket').toLowerCase() === sportId &&
+          (t.name.toLowerCase() === q || (t.shortName || '').toLowerCase() === q)
+      );
+    };
+
+    let createdCount = 0;
+    const skipped: string[] = [];
+    const baseTs = Date.now();
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      const [mNumRaw, sportRaw, tAName, tBName, dtRaw, rowStage, rowOvers] = cols;
+      if (!tAName || !tBName) continue;
+      const sportId = normalizeSport(sportRaw);
+      const tA = findTeam(sportId, tAName);
+      const tB = findTeam(sportId, tBName);
+      if (!tA || !tB || tA.id === tB.id) {
+        skipped.push(`Row ${i + 1}: [${sportId}] "${tAName}" vs "${tBName}"`);
+        continue;
+      }
+      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 8));
+      const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
+      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
+      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
+      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.shortName} Bowler 1`, role: 'Bowler' as const };
+
+      const upcomingMatch: CricketMatch = {
+        id: `match-rpl-${baseTs}-${i}`,
+        tournamentName,
+        matchNumber: mNum,
+        stage: rowStage || 'League Match',
+        venue,
+        scheduledAt: dtRaw || undefined,
+        oversPerSide: validOvers,
+        teamA: tA,
+        teamB: tB,
+        tossWinnerId: '',
+        tossDecision: 'bat',
+        status: 'upcoming',
+        currentInningsNumber: 1,
+        innings1: {
+          inningsNumber: 1,
+          battingTeamId: tA.id,
+          bowlingTeamId: tB.id,
+          totalRuns: 0,
+          totalWickets: 0,
+          legalBallsBowled: 0,
+          extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0, total: 0 },
+          activeStrikerId: sPlayer.id,
+          activeNonStrikerId: nsPlayer.id,
+          activeBowlerId: bPlayer.id,
+          batsmen: [],
+          bowlers: [],
+          balls: [],
+          currentOverBalls: [],
+          fallOfWickets: [],
+          isCompleted: false,
+        },
+        streamOverlayToken: `rpl-live-${Math.random().toString(36).substring(2, 8)}`,
+      };
+      onMatchCreated(upcomingMatch);
+      createdCount++;
+    }
+
+    alert(
+      `Scheduled ${createdCount} match(es).${
+        skipped.length > 0 ? `\n\nSkipped ${skipped.length} row(s) (team not found or identical):\n${skipped.join('\n')}` : ''
+      }`
+    );
+  };
+
+  return (
               <div
                 key={s.id}
                 className={`flex flex-col p-2.5 rounded-xl transition-all ${isCurrent
@@ -426,6 +893,45 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
 
                   <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
                     {[
+                      { id: 'cricket' as const, label: '🏏 Cricket' },
+                      { id: 'football' as const, label: '⚽ Football' },
+                      { id: 'table-tennis' as const, label: '🏓 Table Tennis' },
+                      { id: 'carrom' as const, label: '🎯 Carrom' },
+                    ].map((sp) => (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSport(sp.id);
+                          const pool = (allTeams.length > 0 ? allTeams : teams).filter(
+                            (t) => (t.sportId || 'cricket').toLowerCase() === sp.id
+                          );
+                          const nextPool =
+                            sp.id === 'cricket' && selectedLeague !== 'all'
+                              ? pool.filter((t) => (t.league || 'main') === selectedLeague)
+                              : pool;
+                          if (nextPool.length > 0) {
+                            setSelectedTeamAId(nextPool[0].id);
+                            setSelectedTeamBId(nextPool[1] ? nextPool[1].id : nextPool[0].id);
+                          } else {
+                            setSelectedTeamAId('');
+                            setSelectedTeamBId('');
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          selectedSport === sp.id
+                            ? 'bg-slate-900 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {selectedSport === 'cricket' && (
+                  <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    {[
                       { id: 'main' as const, label: 'Main Cricket' },
                       { id: 'womens' as const, label: "Women's" },
                       { id: 'kaccha-pakka' as const, label: 'Kaccha-Pakka' },
@@ -452,6 +958,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       </button>
                     ))}
                   </div>
+                  )}
                 </div>
 
                 {leagueFilteredTeams.length < 2 && (
@@ -541,6 +1048,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                 </h3>
 
                 <div className="space-y-3">
+                  {selectedSport === 'cricket' && (
                   <div>
                     <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
                       Number of Overs per Side
@@ -582,6 +1090,123 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       Type any custom number of overs (e.g. 5, 8, 10, 14, 20) or choose a preset.
                     </p>
                   </div>
+                  )}
+
+                  {selectedSport === 'football' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Half Duration (Mins)
+                        </label>
+                        <input
+                          type="number"
+                          min={5}
+                          max={45}
+                          value={halfDurationMins}
+                          onChange={(e) => setHalfDurationMins(parseInt(e.target.value, 10) || 20)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 pt-5 cursor-pointer text-xs font-bold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={allowPenalties}
+                          onChange={(e) => setAllowPenalties(e.target.checked)}
+                          className="rounded border-slate-300 text-amber-600"
+                        />
+                        <span>Knockout Penalties on Draw</span>
+                      </label>
+                    </div>
+                  )}
+
+                  {selectedSport === 'table-tennis' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Format
+                        </label>
+                        <select
+                          value={bestOfSets}
+                          onChange={(e) => setBestOfSets(Number(e.target.value) === 5 ? 5 : 3)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs bg-white"
+                        >
+                          <option value={3}>Best of 3 Sets</option>
+                          <option value={5}>Best of 5 Sets</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Match Type
+                        </label>
+                        <select
+                          value={ttMatchType}
+                          onChange={(e) => setTtMatchType(e.target.value as 'Singles' | 'Doubles' | 'Team Tie')}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs bg-white"
+                        >
+                          <option value="Singles">Singles</option>
+                          <option value="Doubles">Doubles</option>
+                          <option value="Team Tie">Team Tie</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Points per Set
+                        </label>
+                        <input
+                          type="number"
+                          min={5}
+                          max={21}
+                          value={pointsPerSet}
+                          onChange={(e) => setPointsPerSet(parseInt(e.target.value, 10) || 11)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedSport === 'carrom' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Match Type
+                        </label>
+                        <select
+                          value={carromType}
+                          onChange={(e) => setCarromType(e.target.value as 'Singles' | 'Doubles')}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs bg-white"
+                        >
+                          <option value="Singles">Singles</option>
+                          <option value="Doubles">Doubles</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Target Points
+                        </label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={50}
+                          value={targetPoints}
+                          onChange={(e) => setTargetPoints(parseInt(e.target.value, 10) || 25)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                          Max Boards
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={16}
+                          value={maxBoards}
+                          onChange={(e) => setMaxBoards(parseInt(e.target.value, 10) || 8)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <div>
@@ -604,6 +1229,18 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         type="text"
                         value={stage}
                         onChange={(e) => setStage(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                        Match Date &amp; Time
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={scheduledAt}
+                        onChange={(e) => setScheduledAt(e.target.value)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
                       />
                     </div>
