@@ -52,6 +52,8 @@ import {
   saveAuctionSpotlight,
   saveSquadPriceVisibility,
   saveSquadPublished,
+  saveRulesPublished,
+  saveRulesContent,
   saveLastSold,
   AuctionSpotlightPlayer,
 } from '@/lib/cricketApi';
@@ -164,6 +166,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
   const [auctionSpotlight, setAuctionSpotlight] = useState<AuctionSpotlightPlayer | null>(null);
   const [showPricesOnSquad, setShowPricesOnSquad] = useState<boolean>(true);
   const [squadPublished, setSquadPublished] = useState<boolean>(true);
+  const [rulesPublished, setRulesPublished] = useState<boolean>(true);
+  const [isPageRulesModalOpen, setIsPageRulesModalOpen] = useState(false);
+  const [rulesText, setRulesText] = useState('');
+  const [savingRules, setSavingRules] = useState(false);
   const importCsvInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // 1. Fetch existing teams from DB
@@ -190,6 +196,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       if (st.player) setAuctionSpotlight(st.player);
       setShowPricesOnSquad(st.showPrices);
       setSquadPublished(st.squadPublished);
+      setRulesPublished(st.rulesPublished);
+      if (st.rulesContent) {
+        setRulesText(JSON.stringify(st.rulesContent, null, 2));
+      }
     });
   }, []);
 
@@ -205,6 +215,13 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     setSquadPublished(next);
     const saved = await saveSquadPublished(next);
     setSquadPublished(saved);
+  };
+
+  const handleToggleRulesPublished = async () => {
+    const next = !rulesPublished;
+    setRulesPublished(next);
+    const saved = await saveRulesPublished(next);
+    setRulesPublished(saved);
   };
 
   const handleToggleAuctionSpotlight = async (player: PoolPlayer | null) => {
@@ -1396,6 +1413,25 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
             >
               {squadPublished ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               <span>/squad: {squadPublished ? 'LIVE' : 'HIDDEN'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleRulesPublished}
+              title={rulesPublished ? 'Hide /rules page from public' : 'Publish /rules page to public'}
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer border whitespace-nowrap ${
+                rulesPublished
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+              }`}
+            >
+              <span>/rules: {rulesPublished ? 'LIVE' : 'HIDDEN'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPageRulesModalOpen(true)}
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
+            >
+              Edit Rules
             </button>
 
             <input
@@ -2964,6 +3000,91 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
               >
                 {isSavingRules ? 'Saving...' : 'Save Rules'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {isPageRulesModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsPageRulesModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Edit /rules Content</h3>
+                <p className="text-[11px] text-slate-500">
+                  Edit the JSON below to customize sections &amp; bullets, or leave blank / Reset to use Season 9 PDF defaults.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPageRulesModalOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <textarea
+              rows={14}
+              value={rulesText}
+              onChange={(e) => setRulesText(e.target.value)}
+              placeholder='Leave empty to use Season 9 PDF default rules, or paste/edit JSON: { "summaryStats": [...], "sections": [...] }'
+              className="w-full p-3 rounded-2xl border border-slate-200 bg-slate-50 font-mono text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+            />
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  setSavingRules(true);
+                  try {
+                    await saveRulesContent(null);
+                    setRulesText('');
+                    setIsPageRulesModalOpen(false);
+                  } catch (err: any) {
+                    alert(err?.message || 'Failed to reset rules');
+                  } finally {
+                    setSavingRules(false);
+                  }
+                }}
+                disabled={savingRules}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Reset to Season 9 Default
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPageRulesModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingRules}
+                  onClick={async () => {
+                    setSavingRules(true);
+                    try {
+                      const parsed = rulesText.trim() ? JSON.parse(rulesText) : null;
+                      await saveRulesContent(parsed);
+                      setIsPageRulesModalOpen(false);
+                    } catch (err: any) {
+                      alert(err?.message || 'Invalid JSON');
+                    } finally {
+                      setSavingRules(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs cursor-pointer"
+                >
+                  {savingRules ? 'Saving...' : 'Save Rules'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

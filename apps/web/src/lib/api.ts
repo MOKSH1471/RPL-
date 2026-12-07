@@ -313,6 +313,8 @@ export interface AuctionSpotlightResponse {
   squadPublished: boolean;
   schedulePublished: boolean;
   scorecardPublished: boolean;
+  rulesPublished: boolean;
+  rulesContent: any | null;
   lastSold: LastSoldInfo | null;
 }
 
@@ -321,7 +323,7 @@ export async function fetchAuctionSpotlight(): Promise<AuctionSpotlightResponse>
     const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
       cache: 'no-store',
     });
-    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, lastSold: null };
+    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, rulesPublished: true, rulesContent: null, lastSold: null };
     const data = await res.json().catch(() => ({}));
     return {
       player: data?.player || null,
@@ -329,10 +331,12 @@ export async function fetchAuctionSpotlight(): Promise<AuctionSpotlightResponse>
       squadPublished: data?.squadPublished !== false,
       schedulePublished: data?.schedulePublished === true,
       scorecardPublished: data?.scorecardPublished === true,
+      rulesPublished: data?.rulesPublished !== false,
+      rulesContent: data?.rulesContent || null,
       lastSold: data?.lastSold || null,
     };
   } catch {
-    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, lastSold: null };
+    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, rulesPublished: true, rulesContent: null, lastSold: null };
   }
 }
 
