@@ -774,9 +774,13 @@ export function AdminRegistrationsTab({
 
                               {activeTagPopoverId === player.id && (
                                 <div
-                                  className="absolute left-0 top-full mt-1.5 z-40 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 space-y-2.5"
-                                  onClick={(e) => e.stopPropagation()}
+                                  className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+                                  onClick={() => setActiveTagPopoverId(null)}
                                 >
+                                  <div
+                                    className="w-full max-w-xs bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
                                   <div className="flex items-center justify-between">
                                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                                       Manage Tags
@@ -865,6 +869,7 @@ export function AdminRegistrationsTab({
                                       <span>Add</span>
                                     </button>
                                   </form>
+                                  </div>
                                 </div>
                               )}
                             </div>

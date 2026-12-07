@@ -228,6 +228,8 @@ export interface CricketTeam {
   shortName: string;
   colorCode: string;
   logoUrl?: string;
+  owner1Name?: string;
+  owner2Name?: string;
   players: CricketPlayer[];
 }
 

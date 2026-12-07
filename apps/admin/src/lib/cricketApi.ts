@@ -29,21 +29,19 @@ export async function fetchCricketTeamsFromDb(): Promise<CricketTeam[]> {
  * Save or create a cricket team directly in MySQL Database
  */
 export async function saveCricketTeamToDb(team: CricketTeam): Promise<CricketTeam | null> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/cricket/teams`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-      body: JSON.stringify(team),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    console.error('⚠️ [CRICKET API] Error saving team to database:', err);
-    return null;
+  const res = await fetch(`${API_BASE_URL}/cricket/teams`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(team),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
   }
+  return await res.json();
 }
 
 /**
