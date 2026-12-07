@@ -7,7 +7,7 @@ async function ensureTotalPurseColumn() {
   try {
     const [cols] = await pool.query(
       `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rpl_cricket_teams' AND COLUMN_NAME IN ('total_purse', 'group_name')`
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rpl_cricket_teams' AND COLUMN_NAME IN ('total_purse', 'group_name', 'owner1_name', 'owner2_name')`
     );
     const existing = new Set(Array.isArray(cols) ? cols.map((c) => c.COLUMN_NAME) : []);
     if (!existing.has('total_purse')) {
@@ -15,6 +15,12 @@ async function ensureTotalPurseColumn() {
     }
     if (!existing.has('group_name')) {
       await pool.query(`ALTER TABLE rpl_cricket_teams ADD COLUMN group_name VARCHAR(64) NULL`);
+    }
+    if (!existing.has('owner1_name')) {
+      await pool.query(`ALTER TABLE rpl_cricket_teams ADD COLUMN owner1_name VARCHAR(255) NULL`);
+    }
+    if (!existing.has('owner2_name')) {
+      await pool.query(`ALTER TABLE rpl_cricket_teams ADD COLUMN owner2_name VARCHAR(255) NULL`);
     }
     hasEnsuredPurseColumn = true;
   } catch (err) {
@@ -52,6 +58,8 @@ export async function getAllTeams({ sportId, league } = {}) {
       sportId: resolvedSportId,
       league: r.league ?? (resolvedSportId === 'cricket' ? 'main' : null),
       groupName: r.group_name || '',
+      owner1Name: r.owner1_name || '',
+      owner2Name: r.owner2_name || '',
       totalPurse: r.total_purse !== undefined && r.total_purse !== null ? Number(r.total_purse) : null,
       players: typeof r.players === 'string' ? JSON.parse(r.players) : (r.players || []),
     };
@@ -124,6 +132,8 @@ export async function createTeam(team) {
   const sportId = team.sportId || 'cricket';
   const league = team.league !== undefined ? team.league : (sportId === 'cricket' ? 'main' : null);
   const groupName = team.groupName ? String(team.groupName).trim() || null : null;
+  const owner1Name = team.owner1Name ? String(team.owner1Name).trim() || null : null;
+  const owner2Name = team.owner2Name ? String(team.owner2Name).trim() || null : null;
   const totalPurse =
     team.totalPurse !== undefined && team.totalPurse !== null && team.totalPurse !== '' && !Number.isNaN(Number(team.totalPurse))
       ? Number(team.totalPurse)
@@ -131,8 +141,8 @@ export async function createTeam(team) {
   const players = JSON.stringify(team.players || []);
 
   await pool.query(
-    `INSERT INTO rpl_cricket_teams (id, name, short_name, logo_url, color_code, sport_id, league, group_name, total_purse, players)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO rpl_cricket_teams (id, name, short_name, logo_url, color_code, sport_id, league, group_name, owner1_name, owner2_name, total_purse, players)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE 
        name = VALUES(name),
        short_name = VALUES(short_name),
@@ -141,12 +151,14 @@ export async function createTeam(team) {
        sport_id = VALUES(sport_id),
        league = VALUES(league),
        group_name = VALUES(group_name),
+       owner1_name = VALUES(owner1_name),
+       owner2_name = VALUES(owner2_name),
        total_purse = VALUES(total_purse),
        players = VALUES(players)`,
-    [id, name, shortName, logoUrl, colorCode, sportId, league, groupName, totalPurse, players]
+    [id, name, shortName, logoUrl, colorCode, sportId, league, groupName, owner1Name, owner2Name, totalPurse, players]
   );
 
-  return { id, name, shortName, logoUrl, colorCode, sportId, league, groupName: groupName || '', totalPurse, players: team.players || [] };
+  return { id, name, shortName, logoUrl, colorCode, sportId, league, groupName: groupName || '', owner1Name: owner1Name || '', owner2Name: owner2Name || '', totalPurse, players: team.players || [] };
 }
 
 /**

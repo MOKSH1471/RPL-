@@ -456,7 +456,9 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
         if (!term) return true;
         const teamMatch =
           t.name?.toLowerCase().includes(term) ||
-          t.shortName?.toLowerCase().includes(term);
+          t.shortName?.toLowerCase().includes(term) ||
+          (t as any).owner1Name?.toLowerCase().includes(term) ||
+          (t as any).owner2Name?.toLowerCase().includes(term);
         const playerMatch = (t.players || []).some(
           (p) =>
             p.name?.toLowerCase().includes(term) ||
@@ -469,7 +471,9 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
         if (!term) return { ...t, players: sorted, matchedCount: sorted.length };
         const teamMatch =
           t.name?.toLowerCase().includes(term) ||
-          t.shortName?.toLowerCase().includes(term);
+          t.shortName?.toLowerCase().includes(term) ||
+          (t as any).owner1Name?.toLowerCase().includes(term) ||
+          (t as any).owner2Name?.toLowerCase().includes(term);
         if (teamMatch) return { ...t, players: sorted, matchedCount: sorted.length };
         const matchedPlayers = sorted.filter(
           (p) =>
@@ -784,11 +788,19 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
           )}
         </div>
 
-        {/* Persistent "Last Sold in Auction" Spotlight Card */}
-        {lastSold && (
-          <div className="rounded-3xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50 border-2 border-emerald-300 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Persistent "Last Sold / Unsold in Auction" Spotlight Card */}
+        {squadPublished && lastSold && (() => {
+          const isUnsold = lastSold.teamName === 'UNSOLD';
+          return (
+          <div className={`rounded-3xl border-2 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            isUnsold
+              ? 'bg-gradient-to-r from-rose-50 via-amber-50/70 to-rose-50 border-rose-300'
+              : 'bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50 border-emerald-300'
+          }`}>
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border-2 border-emerald-300 flex items-center justify-center text-sm font-black text-emerald-800 shrink-0 overflow-hidden relative shadow-xs">
+              <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border-2 flex items-center justify-center text-sm font-black shrink-0 overflow-hidden relative shadow-xs ${
+                isUnsold ? 'border-rose-300 text-rose-800' : 'border-emerald-300 text-emerald-800'
+              }`}>
                 <span>{getInitials(lastSold.playerName)}</span>
                 {lastSold.avatarUrl && (
                   <img
@@ -803,20 +815,26 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                 )}
               </div>
               <div className="min-w-0 space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-black uppercase tracking-wider shadow-2xs">
-                  <span>🔨 Last Sold in Auction</span>
+                <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-white text-[10px] font-black uppercase tracking-wider shadow-2xs ${
+                  isUnsold ? 'bg-gradient-to-r from-rose-600 to-amber-600' : 'bg-gradient-to-r from-emerald-600 to-teal-600'
+                }`}>
+                  <span>{isUnsold ? '🔨 Unsold in Auction' : '🔨 Last Sold in Auction'}</span>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-base sm:text-lg font-black text-slate-900">
                     {lastSold.playerName}
                   </h3>
-                  <span className="text-xs font-extrabold text-slate-500">→</span>
-                  <span
-                    className="px-2.5 py-0.5 rounded-full text-xs font-black text-white shadow-2xs"
-                    style={{ backgroundColor: lastSold.teamColor || '#059669' }}
-                  >
-                    {lastSold.teamName}
-                  </span>
+                  {!isUnsold && (
+                    <>
+                      <span className="text-xs font-extrabold text-slate-500">→</span>
+                      <span
+                        className="px-2.5 py-0.5 rounded-full text-xs font-black text-white shadow-2xs"
+                        style={{ backgroundColor: lastSold.teamColor || '#059669' }}
+                      >
+                        {lastSold.teamName}
+                      </span>
+                    </>
+                  )}
                 </div>
                 {(lastSold.role || lastSold.centre) && (
                   <p className="text-xs text-slate-600 font-semibold">
@@ -825,13 +843,14 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                 )}
               </div>
             </div>
-            {showPrices && lastSold.soldPrice !== undefined && lastSold.soldPrice !== null && (
+            {!isUnsold && showPrices && lastSold.soldPrice !== undefined && lastSold.soldPrice !== null && (
               <div className="self-start sm:self-center px-3.5 py-2 rounded-2xl bg-white border border-emerald-200 text-emerald-800 font-mono font-black text-sm shadow-2xs shrink-0">
                 Sold: {Number(lastSold.soldPrice).toLocaleString('en-IN')}
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Live "Up Next in Auction" Spotlight Card */}
         {auctionSpotlight && (() => {
@@ -1049,6 +1068,14 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                               </span>
                             )}
                           </div>
+                          {((team as any).owner1Name || (team as any).owner2Name) && (
+                            <p className="text-[11px] font-semibold text-slate-600 mt-0.5 truncate">
+                              Owners:{' '}
+                              <span className="font-bold text-slate-800">
+                                {[(team as any).owner1Name, (team as any).owner2Name].filter(Boolean).join(' & ')}
+                              </span>
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1091,17 +1118,26 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                     {showPrices && team.totalPurse !== undefined && team.totalPurse !== null && team.totalPurse > 0 && (() => {
                       const spent = players.reduce((sum, p) => sum + (Number(p.soldPrice) || 0), 0);
                       const remaining = team.totalPurse - spent;
+                      const pct = Math.min(100, Math.max(0, Math.round((spent / team.totalPurse) * 100)));
                       return (
-                        <div className="px-4 sm:px-5 py-2 bg-amber-50/70 border-b border-amber-200/70 flex items-center justify-between gap-2 text-[11px] font-bold flex-wrap">
-                          <span className="text-slate-600">
-                            Purse: <span className="font-mono text-slate-900">{team.totalPurse.toLocaleString('en-IN')}</span>
-                          </span>
-                          <span className="text-slate-600">
-                            Spent: <span className="font-mono text-amber-800">{spent.toLocaleString('en-IN')}</span>
-                          </span>
-                          <span className={remaining < 0 ? 'text-rose-700' : 'text-emerald-700'}>
-                            Left: <span className="font-mono font-extrabold">{remaining.toLocaleString('en-IN')}</span>
-                          </span>
+                        <div className="px-4 sm:px-5 py-2 bg-amber-50/70 border-b border-amber-200/70 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold flex-wrap">
+                            <span className="text-slate-600">
+                              Purse: <span className="font-mono text-slate-900">{team.totalPurse.toLocaleString('en-IN')}</span>
+                            </span>
+                            <span className="text-slate-600">
+                              Spent: <span className="font-mono text-amber-800">{spent.toLocaleString('en-IN')} ({pct}%)</span>
+                            </span>
+                            <span className={remaining < 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                              Left: <span className="font-mono font-extrabold">{remaining.toLocaleString('en-IN')}</span>
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-amber-200/60 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${remaining < 0 ? 'bg-rose-500' : 'bg-amber-500'}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
                       );
                     })()}

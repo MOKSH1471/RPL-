@@ -127,6 +127,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
   const [newTeamLogoUrl, setNewTeamLogoUrl] = useState('');
   const [newTeamTotalPurse, setNewTeamTotalPurse] = useState('');
   const [newTeamGroupName, setNewTeamGroupName] = useState('');
+  const [newTeamOwner1, setNewTeamOwner1] = useState('');
+  const [newTeamOwner2, setNewTeamOwner2] = useState('');
+  const [activeOwnerField, setActiveOwnerField] = useState<1 | 2 | null>(null);
 
   const openCreateTeamModal = () => {
     setEditingTeamId(null);
@@ -135,6 +138,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     setNewTeamLogoUrl('');
     setNewTeamTotalPurse('');
     setNewTeamGroupName('');
+    setNewTeamOwner1('');
+    setNewTeamOwner2('');
     setIsCreateModalOpen(true);
   };
 
@@ -145,11 +150,14 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     setNewTeamLogoUrl(team.logoUrl || '');
     setNewTeamTotalPurse(team.totalPurse !== undefined && team.totalPurse !== null ? String(team.totalPurse) : '');
     setNewTeamGroupName(team.groupName || '');
+    setNewTeamOwner1(team.owner1Name || '');
+    setNewTeamOwner2(team.owner2Name || '');
     setIsCreateModalOpen(true);
   };
 
   // Target team selector for quick-assign popup
   const [activeAssignPlayerId, setActiveAssignPlayerId] = useState<string | null>(null);
+  const [teamDropdownSearch, setTeamDropdownSearch] = useState('');
   const [draftSoldPrice, setDraftSoldPrice] = useState('');
   const [editingPriceKey, setEditingPriceKey] = useState<string | null>(null);
   const [editingPriceVal, setEditingPriceVal] = useState('');
@@ -559,13 +567,6 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       alert(`A team named "${dupName.name}" already exists in this category.`);
       return;
     }
-    const dupShort = activeTeams.find(
-      (t) => t.id !== editingTeamId && t.shortName.trim().toUpperCase() === shortName
-    );
-    if (dupShort) {
-      alert(`Short code "${shortName}" is already used by "${dupShort.name}" in this category. Please enter a unique short code.`);
-      return;
-    }
 
     const parsedPurse = newTeamTotalPurse.trim() !== '' && !Number.isNaN(Number(newTeamTotalPurse))
       ? Math.max(0, Number(newTeamTotalPurse))
@@ -580,6 +581,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
         shortName,
         logoUrl: newTeamLogoUrl.trim() || undefined,
         groupName: newTeamGroupName.trim() || undefined,
+        owner1Name: newTeamOwner1.trim() || undefined,
+        owner2Name: newTeamOwner2.trim() || undefined,
         totalPurse: parsedPurse,
       };
       setTeams((prev) => prev.map((t) => (t.id === editingTeamId ? updatedTeam : t)));
@@ -590,6 +593,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       setNewTeamLogoUrl('');
       setNewTeamTotalPurse('');
       setNewTeamGroupName('');
+      setNewTeamOwner1('');
+      setNewTeamOwner2('');
       await persistTeams([updatedTeam]);
       return;
     }
@@ -615,6 +620,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       sportId: selectedSport,
       league: selectedSport === 'cricket' ? selectedLeague : null,
       groupName: newTeamGroupName.trim() || undefined,
+      owner1Name: newTeamOwner1.trim() || undefined,
+      owner2Name: newTeamOwner2.trim() || undefined,
       totalPurse: parsedPurse,
       players: [],
     };
@@ -626,6 +633,8 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     setNewTeamLogoUrl('');
     setNewTeamTotalPurse('');
     setNewTeamGroupName('');
+    setNewTeamOwner1('');
+    setNewTeamOwner2('');
 
     await persistTeams([newTeam]);
   };
@@ -661,8 +670,10 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       return;
     }
     if (player.paymentStatus && player.paymentStatus !== 'approved') {
-      alert(`Cannot add ${player.name} to a team because payment is still pending.`);
-      return;
+      const proceed = window.confirm(
+        `⚠️ ${player.name}'s payment status is "${player.paymentStatus}".\n\nDo you still want to add them to this team?`
+      );
+      if (!proceed) return;
     }
 
     const targetTeam = activeTeams.find((t) => t.id === teamId);
@@ -744,39 +755,40 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     const changedTeams: CricketTeam[] = [];
     const { sourceLeagueTag: _ignoredTag, ...cleanPlayer } = player;
 
-    setTeams((prev) =>
-      prev.map((team) => {
-        if (!activeTeamIds.has(team.id)) return team;
+    const nextTeams = teams.map((team) => {
+      if (!activeTeamIds.has(team.id)) return team;
 
-        if (team.id === teamId) {
-          const exists = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
-          if (exists) return team;
-          const parsedSoldPrice =
-            draftSoldPrice.trim() !== '' && !Number.isNaN(Number(draftSoldPrice))
-              ? Math.max(0, Number(draftSoldPrice))
-              : null;
-          const updated = {
-            ...team,
-            players: [
-              ...team.players,
-              { ...cleanPlayer, isCaptain: false, isViceCaptain: false, soldPrice: parsedSoldPrice },
-            ],
-          };
-          changedTeams.push(updated);
-          return updated;
-        }
-
-        const hadPlayer = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
-        if (!hadPlayer) return team;
+      if (team.id === teamId) {
+        const exists = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
+        if (exists) return team;
+        const parsedSoldPrice =
+          draftSoldPrice.trim() !== '' && !Number.isNaN(Number(draftSoldPrice))
+            ? Math.max(0, Number(draftSoldPrice))
+            : null;
         const updated = {
           ...team,
-          players: team.players.filter((p) => p.id !== player.id && p.registrationId !== player.id),
+          players: [
+            ...team.players,
+            { ...cleanPlayer, isCaptain: false, isViceCaptain: false, soldPrice: parsedSoldPrice },
+          ],
         };
         changedTeams.push(updated);
         return updated;
-      })
-    );
+      }
+
+      const hadPlayer = team.players.some((p) => p.id === player.id || p.registrationId === player.id);
+      if (!hadPlayer) return team;
+      const updated = {
+        ...team,
+        players: team.players.filter((p) => p.id !== player.id && p.registrationId !== player.id),
+      };
+      changedTeams.push(updated);
+      return updated;
+    });
+
+    setTeams(nextTeams);
     setActiveAssignPlayerId(null);
+    setTeamDropdownSearch('');
     setDraftSoldPrice('');
     void persistTeams(changedTeams);
 
@@ -811,19 +823,18 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     const parsedPrice =
       rawVal.trim() !== '' && !Number.isNaN(Number(rawVal)) ? Math.max(0, Number(rawVal)) : null;
     const changedTeams: CricketTeam[] = [];
-    setTeams((prev) =>
-      prev.map((team) => {
-        if (team.id !== teamId) return team;
-        const updated = {
-          ...team,
-          players: team.players.map((p) =>
-            p.id === playerId || p.registrationId === playerId ? { ...p, soldPrice: parsedPrice } : p
-          ),
-        };
-        changedTeams.push(updated);
-        return updated;
-      })
-    );
+    const nextTeams = teams.map((team) => {
+      if (team.id !== teamId) return team;
+      const updated = {
+        ...team,
+        players: team.players.map((p) =>
+          p.id === playerId || p.registrationId === playerId ? { ...p, soldPrice: parsedPrice } : p
+        ),
+      };
+      changedTeams.push(updated);
+      return updated;
+    });
+    setTeams(nextTeams);
     setEditingPriceKey(null);
     setEditingPriceVal('');
     void persistTeams(changedTeams);
@@ -864,77 +875,74 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     }
 
     const changedTeams: CricketTeam[] = [];
-    setTeams((prev) =>
-      prev.map((team) => {
-        if (team.id !== teamId) return team;
-        const updated = {
-          ...team,
-          players: team.players.filter((p) => p.id !== playerId && p.registrationId !== playerId),
-        };
-        changedTeams.push(updated);
-        return updated;
-      })
-    );
+    const nextTeams = teams.map((team) => {
+      if (team.id !== teamId) return team;
+      const updated = {
+        ...team,
+        players: team.players.filter((p) => p.id !== playerId && p.registrationId !== playerId),
+      };
+      changedTeams.push(updated);
+      return updated;
+    });
+    setTeams(nextTeams);
     void persistTeams(changedTeams);
   };
 
   // Toggle Captain Status (auto-saved)
   const handleToggleCaptain = (teamId: string, playerId: string) => {
     const changedTeams: CricketTeam[] = [];
-    setTeams((prev) =>
-      prev.map((team) => {
-        if (team.id !== teamId) return team;
-        const updated = {
-          ...team,
-          players: team.players.map((p) => {
-            if (p.id === playerId || p.registrationId === playerId) {
-              const willBeCaptain = !p.isCaptain;
-              return {
-                ...p,
-                isCaptain: willBeCaptain,
-                isViceCaptain: willBeCaptain ? false : p.isViceCaptain,
-              };
-            }
+    const nextTeams = teams.map((team) => {
+      if (team.id !== teamId) return team;
+      const updated = {
+        ...team,
+        players: team.players.map((p) => {
+          if (p.id === playerId || p.registrationId === playerId) {
+            const willBeCaptain = !p.isCaptain;
             return {
               ...p,
-              isCaptain: false,
+              isCaptain: willBeCaptain,
+              isViceCaptain: willBeCaptain ? false : p.isViceCaptain,
             };
-          }),
-        };
-        changedTeams.push(updated);
-        return updated;
-      })
-    );
+          }
+          return {
+            ...p,
+            isCaptain: false,
+          };
+        }),
+      };
+      changedTeams.push(updated);
+      return updated;
+    });
+    setTeams(nextTeams);
     void persistTeams(changedTeams);
   };
 
   // Toggle Vice Captain Status (auto-saved)
   const handleToggleViceCaptain = (teamId: string, playerId: string) => {
     const changedTeams: CricketTeam[] = [];
-    setTeams((prev) =>
-      prev.map((team) => {
-        if (team.id !== teamId) return team;
-        const updated = {
-          ...team,
-          players: team.players.map((p) => {
-            if (p.id === playerId || p.registrationId === playerId) {
-              const willBeVc = !p.isViceCaptain;
-              return {
-                ...p,
-                isViceCaptain: willBeVc,
-                isCaptain: willBeVc ? false : p.isCaptain,
-              };
-            }
+    const nextTeams = teams.map((team) => {
+      if (team.id !== teamId) return team;
+      const updated = {
+        ...team,
+        players: team.players.map((p) => {
+          if (p.id === playerId || p.registrationId === playerId) {
+            const willBeVc = !p.isViceCaptain;
             return {
               ...p,
-              isViceCaptain: false,
+              isViceCaptain: willBeVc,
+              isCaptain: willBeVc ? false : p.isCaptain,
             };
-          }),
-        };
-        changedTeams.push(updated);
-        return updated;
-      })
-    );
+          }
+          return {
+            ...p,
+            isViceCaptain: false,
+          };
+        }),
+      };
+      changedTeams.push(updated);
+      return updated;
+    });
+    setTeams(nextTeams);
     void persistTeams(changedTeams);
   };
 
@@ -1685,7 +1693,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                 return (
                   <div
                     key={player.id}
-                    className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                    className={`p-3 rounded-2xl border transition-all flex flex-wrap items-center justify-between gap-3 ${
                       assigned
                         ? 'bg-slate-50/70 border-slate-200/60'
                         : isBlockedByStatus
@@ -1784,7 +1792,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                     </div>
 
                     {/* Action / Assignment Pill */}
-                    <div className="relative shrink-0 flex items-center gap-1.5">
+                    <div className="relative shrink-0 flex items-center gap-1.5 w-full justify-end pt-1.5 border-t border-slate-100">
                       {!assigned && (() => {
                         const isUpNext =
                           Boolean(auctionSpotlight) &&
@@ -1845,11 +1853,35 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                           </button>
                         </div>
                       ) : (
-                        <div>
+                        <div className="flex items-center gap-1.5">
+                          {auctionSpotlight?.id === player.id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void saveLastSold({
+                                  playerName: player.name,
+                                  playerId: player.registrationId || player.id,
+                                  avatarUrl: player.avatarUrl,
+                                  role: player.role,
+                                  centre: player.centre,
+                                  teamName: 'UNSOLD',
+                                  teamColor: '#E11D48',
+                                  soldPrice: null,
+                                  soldAt: new Date().toISOString(),
+                                });
+                                void handleToggleAuctionSpotlight(null);
+                              }}
+                              className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/80 font-bold text-[10px] transition-all cursor-pointer active:scale-95"
+                              title="Mark as Unsold in Auction Spotlight (stays in pool for next round)"
+                            >
+                              Unsold
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
                               setDraftSoldPrice('');
+                              setTeamDropdownSearch('');
                               setActiveAssignPlayerId(isDropdownOpen ? null : player.id);
                             }}
                             className="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 font-bold text-[10px] transition-all flex items-center space-x-1 cursor-pointer active:scale-95 shadow-2xs"
@@ -1859,49 +1891,99 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                             <ChevronDown className="w-2.5 h-2.5 ml-0.5 opacity-60" />
                           </button>
 
-                          {/* Quick Team Selection Dropdown */}
+                          {/* Quick Team Selection Modal */}
                           {isDropdownOpen && (
-                            <div className="absolute right-0 top-full mt-1.5 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 animate-fadeIn space-y-1.5">
-                              <div className="px-1.5 space-y-1 pb-1.5 border-b border-slate-100">
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                                  Sold Price (Optional)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  placeholder="e.g. 5000"
-                                  value={draftSoldPrice}
-                                  onChange={(e) => setDraftSoldPrice(e.target.value)}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="w-full px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500"
-                                />
-                              </div>
-                              <div className="px-1.5 pt-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                Select Target Team
-                              </div>
-                              {activeTeams.length === 0 ? (
-                                <p className="px-2 py-1 text-[11px] text-slate-400">Create a team first</p>
-                              ) : (
-                                activeTeams.map((t) => (
+                            <div
+                              className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+                              onClick={() => setActiveAssignPlayerId(null)}
+                            >
+                              <div
+                                className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-5 space-y-4 animate-fadeIn"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                  <div className="min-w-0">
+                                    <p className="text-[10px] font-black uppercase tracking-wider text-amber-600">
+                                      Assign Player to Team
+                                    </p>
+                                    <h3 className="text-base font-extrabold text-slate-900 truncate">
+                                      {player.name}
+                                    </h3>
+                                  </div>
                                   <button
-                                    key={t.id}
                                     type="button"
-                                    onClick={() => handleAssignPlayer(player, t.id)}
-                                    className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-950 transition-colors flex items-center justify-between cursor-pointer"
+                                    onClick={() => setActiveAssignPlayerId(null)}
+                                    className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                                    aria-label="Close"
                                   >
-                                    <div className="flex items-center space-x-1.5 truncate">
-                                      <span
-                                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: t.colorCode }}
-                                      />
-                                      <span className="truncate">{t.name}</span>
-                                    </div>
-                                    <span className="text-[10px] text-slate-400 font-mono">
-                                      {t.players.length}
-                                    </span>
+                                    <X className="w-4 h-4" />
                                   </button>
-                                ))
-                              )}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                      Search Team ({activeTeams.length})
+                                    </label>
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      placeholder="Type team name..."
+                                      value={teamDropdownSearch}
+                                      onChange={(e) => setTeamDropdownSearch(e.target.value)}
+                                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                      Sold Price (Optional)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      placeholder="e.g. 5000"
+                                      value={draftSoldPrice}
+                                      onChange={(e) => setDraftSoldPrice(e.target.value)}
+                                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                                    />
+                                  </div>
+                                </div>
+
+                                {activeTeams.length === 0 ? (
+                                  <p className="py-4 text-center text-xs text-slate-400">Create a team first</p>
+                                ) : (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                                    {activeTeams
+                                      .filter((t) => {
+                                        const q = teamDropdownSearch.trim().toLowerCase();
+                                        if (!q) return true;
+                                        return (
+                                          t.name.toLowerCase().includes(q) ||
+                                          (t.shortName && t.shortName.toLowerCase().includes(q))
+                                        );
+                                      })
+                                      .map((t) => (
+                                        <button
+                                          key={t.id}
+                                          type="button"
+                                          onClick={() => handleAssignPlayer(player, t.id)}
+                                          className="w-full text-left px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-amber-50 hover:border-amber-300 text-xs font-bold text-slate-800 transition-colors flex items-center justify-between cursor-pointer"
+                                        >
+                                          <div className="flex items-center space-x-2 truncate">
+                                            <span
+                                              className="w-3 h-3 rounded-full shrink-0"
+                                              style={{ backgroundColor: t.colorCode }}
+                                            />
+                                            <span className="truncate">{t.name}</span>
+                                          </div>
+                                          <span className="text-[10px] text-slate-500 font-mono shrink-0 ml-2">
+                                            {t.players.length}
+                                          </span>
+                                        </button>
+                                      ))}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1959,29 +2041,6 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
               </button>
             </div>
           </div>
-
-          {/* Existing Team Rule Violations Summary */}
-          {(() => {
-            const flagged = activeTeams
-              .map((t) => ({ team: t, issues: getTeamComplianceIssues(t, activeRule) }))
-              .filter((x) => x.issues.length > 0);
-            if (flagged.length === 0) return null;
-            return (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1">
-                <div className="font-extrabold flex items-center space-x-1.5">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>{flagged.length} Team(s) Need Attention</span>
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-medium text-rose-800 pl-5">
-                  {flagged.map(({ team, issues }) => (
-                    <span key={team.id}>
-                      <strong>{team.name}:</strong> {issues.join(', ')}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
 
           {/* Teams Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2188,7 +2247,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                           <div className="flex items-center space-x-2 min-w-0">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
                             <div className="min-w-0">
-                              <div className="flex items-center space-x-1.5 flex-wrap gap-y-0.5">
+                              <div className="flex items-center space-x-1.5 min-w-0">
                                 <span className="font-bold text-xs text-slate-800 truncate">{player.name}</span>
                                 {player.isCaptain && (
                                   <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-black text-[9px] tracking-wider uppercase shrink-0">
@@ -2198,11 +2257,6 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                                 {player.isViceCaptain && (
                                   <span className="px-1.5 py-0.2 rounded-md bg-cyan-600 text-white font-black text-[9px] tracking-wider uppercase shrink-0">
                                     VC
-                                  </span>
-                                )}
-                                {jDetail && (
-                                  <span className="px-1.5 py-0.2 rounded-md bg-white border border-slate-200 text-slate-600 font-mono text-[9px] font-bold shrink-0">
-                                    {jDetail.size}
                                   </span>
                                 )}
                                 {jDetail && jDetail.otherTeams.length > 0 && (
@@ -2410,6 +2464,77 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                   <option value="Group C" />
                   <option value="Group D" />
                 </datalist>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {([1, 2] as const).map((slot) => {
+                  const val = slot === 1 ? newTeamOwner1 : newTeamOwner2;
+                  const setVal = slot === 1 ? setNewTeamOwner1 : setNewTeamOwner2;
+                  const ownerCandidates = (registrations || [])
+                    .filter((r) => {
+                      const raw = r.tags ?? r.general_details?.tags;
+                      let tagsList: any[] = [];
+                      if (Array.isArray(raw)) tagsList = raw;
+                      else if (typeof raw === 'string') {
+                        try {
+                          const parsed = JSON.parse(raw);
+                          if (Array.isArray(parsed)) tagsList = parsed;
+                        } catch {
+                          tagsList = raw.split(',').map((s: string) => s.trim());
+                        }
+                      }
+                      return tagsList.some((t: any) => String(t).trim().toLowerCase() === 'owner');
+                    })
+                    .map((r) => ({
+                      id: r.id || r.fullName || r.full_name || r.name,
+                      name: r.fullName || r.full_name || r.name || '',
+                      type: r.registrationType || r.registration_type || '',
+                    }))
+                    .filter((o) => o.name && (!val.trim() || o.name.toLowerCase().includes(val.trim().toLowerCase())));
+
+                  return (
+                    <div key={slot} className="relative">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Owner {slot} (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Search owner or type name"
+                        value={val}
+                        onFocus={() => setActiveOwnerField(slot)}
+                        onBlur={() => setTimeout(() => setActiveOwnerField((prev) => (prev === slot ? null : prev)), 150)}
+                        onChange={(e) => {
+                          setVal(e.target.value);
+                          setActiveOwnerField(slot);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                      />
+                      {activeOwnerField === slot && ownerCandidates.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl border border-slate-200 shadow-lg max-h-40 overflow-y-auto z-50 p-1 space-y-0.5">
+                          {ownerCandidates.map((o) => (
+                            <button
+                              key={o.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setVal(o.name);
+                                setActiveOwnerField(null);
+                              }}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-800 hover:bg-amber-50 hover:text-amber-950 flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <span className="truncate">{o.name}</span>
+                              {o.type && (
+                                <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">
+                                  {o.type}
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               <div>

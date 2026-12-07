@@ -59,6 +59,8 @@ export interface CricketTeam {
   colorCode: string;
   logoUrl?: string;
   groupName?: string;
+  owner1Name?: string;
+  owner2Name?: string;
   sportId?: string;
   league?: CricketLeague | string | null;
   totalPurse?: number | null;
