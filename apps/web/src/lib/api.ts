@@ -4,7 +4,7 @@ const isLocalhost = typeof window !== 'undefined' && (window.location.hostname =
 const defaultApiUrl = isLocalhost ? 'http://localhost:5005/api' : 'https://rpl-api-w3x1.onrender.com/api';
 const rawBase = import.meta.env.VITE_API_URL || defaultApiUrl;
 const cleanBase = String(rawBase).trim().replace(/\/+$/, '');
-const API_BASE_URL = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
+export const API_BASE_URL = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
 
 // Background warm-up ping to eliminate Render free tier cold-start latency
 export function warmUpBackend() {

@@ -230,6 +230,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
   const [selectedLeague, setSelectedLeague] = useState<string>('main');
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'most-left' | 'most-spent' | 'most-players' | 'fewest-players'>('default');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedTeamId, setCopiedTeamId] = useState<string | null>(null);
   const [expandedTeamIds, setExpandedTeamIds] = useState<Record<string, boolean>>({});
@@ -488,15 +489,30 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
         );
         return { ...t, players: matchedPlayers, matchedCount: matchedPlayers.length };
       });
-    if (selectedGroup === 'all' && availableGroups.length > 0) {
-      list.sort((a, b) => {
+    list.sort((a, b) => {
+      if (sortBy === 'most-players') return b.players.length - a.players.length;
+      if (sortBy === 'fewest-players') return a.players.length - b.players.length;
+      if (sortBy === 'most-spent') {
+        const spentA = a.players.reduce((s, p) => s + (Number(p.soldPrice) || 0), 0);
+        const spentB = b.players.reduce((s, p) => s + (Number(p.soldPrice) || 0), 0);
+        return spentB - spentA;
+      }
+      if (sortBy === 'most-left') {
+        const spentA = a.players.reduce((s, p) => s + (Number(p.soldPrice) || 0), 0);
+        const spentB = b.players.reduce((s, p) => s + (Number(p.soldPrice) || 0), 0);
+        const leftA = (a.totalPurse || 0) - spentA;
+        const leftB = (b.totalPurse || 0) - spentB;
+        return leftB - leftA;
+      }
+      if (selectedGroup === 'all' && availableGroups.length > 0) {
         const ga = (a.groupName || '').trim() || '\uffff';
         const gb = (b.groupName || '').trim() || '\uffff';
         return ga.localeCompare(gb) || a.name.localeCompare(b.name);
-      });
-    }
+      }
+      return a.name.localeCompare(b.name);
+    });
     return list;
-  }, [teamsInCategory, selectedGroup, availableGroups.length, selectedTeamIds, searchQuery]);
+  }, [teamsInCategory, selectedGroup, availableGroups.length, selectedTeamIds, searchQuery, sortBy]);
 
   const totalPlayersInView = useMemo(
     () => filteredTeams.reduce((acc, t) => acc + (t.players?.length || 0), 0),
@@ -748,10 +764,24 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
               </div>
 
               {!loading && (
-                <span className="text-xs font-bold text-slate-500">
-                  {filteredTeams.length} {filteredTeams.length === 1 ? 'Team' : 'Teams'} • {totalPlayersInView}{' '}
-                  {totalPlayersInView === 1 ? 'Player' : 'Players'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-500">
+                    {filteredTeams.length} {filteredTeams.length === 1 ? 'Team' : 'Teams'} • {totalPlayersInView}{' '}
+                    {totalPlayersInView === 1 ? 'Player' : 'Players'}
+                  </span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    aria-label="Sort teams"
+                    className="px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    <option value="default">Sort: A–Z</option>
+                    <option value="most-left">Highest Purse Left</option>
+                    <option value="most-spent">Most Spent</option>
+                    <option value="most-players">Most Players</option>
+                    <option value="fewest-players">Fewest Players</option>
+                  </select>
+                </div>
               )}
             </div>
           )}
@@ -851,7 +881,9 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
             </div>
             {!isUnsold && showPrices && lastSold.soldPrice !== undefined && lastSold.soldPrice !== null && (
               <div className="w-full sm:w-auto text-center sm:text-right px-3.5 py-1.5 sm:py-2 rounded-2xl bg-white/90 border border-emerald-200 text-emerald-800 font-mono font-black text-xs sm:text-sm shadow-2xs shrink-0">
-                Sold: {Number(lastSold.soldPrice).toLocaleString('en-IN')}
+                {typeof lastSold.soldPrice === 'string'
+                  ? lastSold.soldPrice
+                  : `Sold: ${Number(lastSold.soldPrice).toLocaleString('en-IN')}`}
               </div>
             )}
           </div>

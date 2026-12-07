@@ -27,6 +27,10 @@ import {
   saveRulesPublished,
   getRulesContent,
   saveRulesContent,
+  getFemaleAuctionPool,
+  getFortuneWheelState,
+  saveFortuneWheelState,
+  assignWomanToTeamInDb,
 } from '../services/cricket.service.js';
 import { verifyAuth, requireAnyPermission, requireSuperAdmin } from '../middleware/auth.js';
 
@@ -222,6 +226,128 @@ router.put('/cricket/auction-spotlight', verifyAuth, requireAnyPermission(['team
       : await getRulesContent();
     const lastSold = hasLastSoldField ? await saveLastSold(req.body.lastSold ?? null) : await getLastSold();
     res.json({ success: true, player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished, rulesPublished, rulesContent });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET Female Auction pool (participants tagged "Female Auction")
+router.get('/cricket/female-auction-pool', async (req, res, next) => {
+  try {
+    const list = await getFemaleAuctionPool();
+    res.json({ success: true, players: list });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET synced Fortune Wheel state
+router.get('/cricket/fortune-wheel', async (req, res, next) => {
+  try {
+    const [state, teams] = await Promise.all([
+      getFortuneWheelState(),
+      getAllTeams({ sportId: 'cricket', league: 'main' }),
+    ]);
+    if (Array.isArray(state.pairings) && state.pairings.length > 0 && Array.isArray(teams)) {
+      const teamMap = new Map(teams.map((t) => [t.id, t]));
+      const syncedPairings = state.pairings.filter((p) => {
+        const t = teamMap.get(p.teamId);
+        if (!t) return false;
+        return (t.players || []).some((pl) => pl.id === p.womanId || pl.registrationId === p.womanId);
+      });
+      if (syncedPairings.length !== state.pairings.length) {
+        state.pairings = syncedPairings;
+        await saveFortuneWheelState(state);
+      }
+    }
+    res.json({ success: true, state });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST trigger synchronized spin on /selected-womens when /team-wheel spins
+router.post('/cricket/fortune-wheel/trigger-spin', async (req, res, next) => {
+  try {
+    const state = await getFortuneWheelState();
+    state.spinTrigger = Date.now();
+    await saveFortuneWheelState(state);
+    res.json({ success: true, state });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST record a spin result (team or woman) and auto-pair + assign to team when both are ready
+router.post('/cricket/fortune-wheel/spin', async (req, res, next) => {
+  try {
+    const { type, item } = req.body || {};
+    const state = await getFortuneWheelState();
+    if (type === 'team') state.pendingTeam = item;
+    if (type === 'woman') state.pendingWoman = item;
+
+    if (state.pendingTeam && state.pendingWoman) {
+      const team = state.pendingTeam;
+      const woman = state.pendingWoman;
+      await assignWomanToTeamInDb(woman, team.id);
+      await saveLastSold({
+        playerName: woman.name,
+        playerId: woman.id,
+        avatarUrl: woman.avatarUrl || null,
+        role: 'Player',
+        centre: woman.centre || '',
+        teamName: team.name,
+        teamColor: team.colorCode || '#059669',
+        soldPrice: 'Fortune Wheel',
+        soldAt: new Date().toISOString(),
+      });
+      state.pairings = [
+        ...(state.pairings || []).filter((p) => p.teamId !== team.id && p.womanId !== woman.id),
+        {
+          teamId: team.id,
+          teamName: team.name,
+          teamLogo: team.logoUrl || null,
+          womanId: woman.id,
+          womanName: woman.name,
+          womanAvatar: woman.avatarUrl || null,
+          pairedAt: new Date().toISOString(),
+        },
+      ];
+      state.pendingTeam = null;
+      state.pendingWoman = null;
+    }
+
+    await saveFortuneWheelState(state);
+    res.json({ success: true, state });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST reset Fortune Wheel state (and unassign wheel-paired women from teams)
+router.post('/cricket/fortune-wheel/reset', async (req, res, next) => {
+  try {
+    const state = await getFortuneWheelState();
+    const pairings = Array.isArray(state.pairings) ? state.pairings : [];
+    if (pairings.length > 0) {
+      const teams = await getAllTeams({ sportId: 'cricket', league: 'main' });
+      const teamMap = new Map((teams || []).map((t) => [t.id, t]));
+      for (const p of pairings) {
+        const team = teamMap.get(p.teamId);
+        if (team) {
+          const nextPlayers = (team.players || []).filter(
+            (pl) => pl.id !== p.womanId && pl.registrationId !== p.womanId
+          );
+          if (nextPlayers.length !== (team.players || []).length) {
+            team.players = nextPlayers;
+            await updateTeam(team.id, team);
+          }
+        }
+      }
+    }
+    const empty = { pendingTeam: null, pendingWoman: null, pairings: [], spinTrigger: null };
+    await Promise.all([saveFortuneWheelState(empty), saveLastSold(null)]);
+    res.json({ success: true, state: empty });
   } catch (error) {
     next(error);
   }

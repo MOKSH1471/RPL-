@@ -193,16 +193,21 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
       setTeamRules(rules);
       setDraftRules(rules);
     });
-    fetchAuctionSpotlightState().then((st) => {
-      if (st.player) setAuctionSpotlight(st.player);
-      if ((st as any).lastSold) setLastSoldBanner((st as any).lastSold);
-      setShowPricesOnSquad(st.showPrices);
-      setSquadPublished(st.squadPublished);
-      setRulesPublished(st.rulesPublished);
-      if (st.rulesContent) {
-        setRulesText(JSON.stringify(st.rulesContent, null, 2));
-      }
-    });
+    const syncSpotlight = () => {
+      fetchAuctionSpotlightState().then((st) => {
+        if (st.player) setAuctionSpotlight(st.player);
+        setLastSoldBanner((st as any).lastSold || null);
+        setShowPricesOnSquad(st.showPrices);
+        setSquadPublished(st.squadPublished);
+        setRulesPublished(st.rulesPublished);
+        if (st.rulesContent) {
+          setRulesText(JSON.stringify(st.rulesContent, null, 2));
+        }
+      });
+    };
+    syncSpotlight();
+    const spotlightTimer = setInterval(syncSpotlight, 5000);
+    return () => clearInterval(spotlightTimer);
   }, []);
 
   const handleToggleShowPrices = async () => {
