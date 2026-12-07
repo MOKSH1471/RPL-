@@ -164,6 +164,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
   const [editingPriceKey, setEditingPriceKey] = useState<string | null>(null);
   const [editingPriceVal, setEditingPriceVal] = useState('');
   const [auctionSpotlight, setAuctionSpotlight] = useState<AuctionSpotlightPlayer | null>(null);
+  const [lastSoldBanner, setLastSoldBanner] = useState<any | null>(null);
   const [showPricesOnSquad, setShowPricesOnSquad] = useState<boolean>(true);
   const [squadPublished, setSquadPublished] = useState<boolean>(true);
   const [rulesPublished, setRulesPublished] = useState<boolean>(true);
@@ -194,6 +195,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     });
     fetchAuctionSpotlightState().then((st) => {
       if (st.player) setAuctionSpotlight(st.player);
+      if ((st as any).lastSold) setLastSoldBanner((st as any).lastSold);
       setShowPricesOnSquad(st.showPrices);
       setSquadPublished(st.squadPublished);
       setRulesPublished(st.rulesPublished);
@@ -812,7 +814,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
     const assignedTeam = changedTeams.find((t) => t.id === teamId);
     if (assignedTeam) {
       const assignedPlayer = assignedTeam.players[assignedTeam.players.length - 1];
-      void saveLastSold({
+      const lastSoldPayload = {
         playerName: player.name,
         playerId: player.registrationId || player.id,
         avatarUrl: player.avatarUrl,
@@ -822,7 +824,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
         teamColor: assignedTeam.colorCode,
         soldPrice: assignedPlayer?.soldPrice ?? null,
         soldAt: new Date().toISOString(),
-      });
+      };
+      setLastSoldBanner(lastSoldPayload);
+      void saveLastSold(lastSoldPayload);
     }
 
     if (
@@ -1414,25 +1418,6 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
               {squadPublished ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               <span>/squad: {squadPublished ? 'LIVE' : 'HIDDEN'}</span>
             </button>
-            <button
-              type="button"
-              onClick={handleToggleRulesPublished}
-              title={rulesPublished ? 'Hide /rules page from public' : 'Publish /rules page to public'}
-              className={`px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all flex items-center space-x-1 shadow-xs cursor-pointer border whitespace-nowrap ${
-                rulesPublished
-                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
-                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
-              }`}
-            >
-              <span>/rules: {rulesPublished ? 'LIVE' : 'HIDDEN'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsPageRulesModalOpen(true)}
-              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
-            >
-              Edit Rules
-            </button>
 
             <input
               ref={importCsvInputRef}
@@ -1620,6 +1605,44 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
             className="px-3 py-1 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-xs font-bold text-slate-700 hover:text-rose-700 cursor-pointer transition-colors"
           >
             Clear Spotlight
+          </button>
+        </div>
+      )}
+
+      {lastSoldBanner && (
+        <div className={`px-4 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shadow-2xs ${
+          lastSoldBanner.teamName === 'UNSOLD'
+            ? 'bg-rose-50 border-rose-200'
+            : 'bg-emerald-50 border-emerald-200'
+        }`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className={`px-2 py-0.5 rounded-full text-white text-[10px] font-black uppercase tracking-wider shrink-0 ${
+              lastSoldBanner.teamName === 'UNSOLD' ? 'bg-rose-600' : 'bg-emerald-600'
+            }`}>
+              {lastSoldBanner.teamName === 'UNSOLD' ? '🔨 Unsold on /squad' : '🔨 Last Sold on /squad'}
+            </span>
+            <span className="text-xs font-extrabold text-slate-900 truncate">
+              {lastSoldBanner.playerName}
+            </span>
+            {lastSoldBanner.teamName !== 'UNSOLD' && (
+              <span className="text-xs font-bold text-emerald-800 truncate">
+                → {lastSoldBanner.teamName}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setLastSoldBanner(null);
+              void saveLastSold(null);
+            }}
+            className={`px-3 py-1 rounded-xl bg-white border text-xs font-bold cursor-pointer shrink-0 transition-colors ${
+              lastSoldBanner.teamName === 'UNSOLD'
+                ? 'hover:bg-rose-100 border-rose-300 text-rose-900'
+                : 'hover:bg-emerald-100 border-emerald-300 text-emerald-900'
+            }`}
+          >
+            Clear Banner
           </button>
         </div>
       )}
@@ -1894,7 +1917,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                             <button
                               type="button"
                               onClick={() => {
-                                void saveLastSold({
+                                const unsoldPayload = {
                                   playerName: player.name,
                                   playerId: player.registrationId || player.id,
                                   avatarUrl: player.avatarUrl,
@@ -1904,7 +1927,9 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                                   teamColor: '#E11D48',
                                   soldPrice: null,
                                   soldAt: new Date().toISOString(),
-                                });
+                                };
+                                setLastSoldBanner(unsoldPayload);
+                                void saveLastSold(unsoldPayload);
                                 void handleToggleAuctionSpotlight(null);
                               }}
                               className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/80 font-bold text-[10px] transition-all cursor-pointer active:scale-95"

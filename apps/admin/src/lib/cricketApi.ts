@@ -249,6 +249,7 @@ export interface AuctionSpotlightState {
   scorecardPublished: boolean;
   rulesPublished: boolean;
   rulesContent?: any;
+  lastSold?: any | null;
 }
 
 export async function fetchAuctionSpotlightState(): Promise<AuctionSpotlightState> {
@@ -264,6 +265,7 @@ export async function fetchAuctionSpotlightState(): Promise<AuctionSpotlightStat
       scorecardPublished: data?.scorecardPublished === true,
       rulesPublished: data?.rulesPublished !== false,
       rulesContent: data?.rulesContent || null,
+      lastSold: data?.lastSold || null,
     };
   } catch {
     return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, rulesPublished: true, rulesContent: null };

@@ -34,8 +34,8 @@ const SPORT_TABS = [
 ] as const;
 
 const CRICKET_LEAGUES = [
-  { id: 'main', label: 'Main Cricket' },
-  { id: 'womens', label: "Women's Cricket" },
+  { id: 'main', label: 'Main' },
+  { id: 'womens', label: "Women's" },
   { id: 'kaccha-pakka', label: 'Kaccha-Pakka' },
 ] as const;
 
@@ -212,6 +212,12 @@ const DUMMY_PREVIEW_TEAMS: PublicSquadTeam[] = [
     ],
   },
 ];
+
+const formatCompactPlayerName = (name?: string) => {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 3) return `${parts[0]} ${parts[parts.length - 1]}`;
+  return name || '';
+};
 
 export const SquadsPage: React.FC<SquadsPageProps> = ({
   onBackToHome,
@@ -708,8 +714,8 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
           {/* Cricket League Sub-Pills */}
           {selectedSport === 'cricket' && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1">
+              <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5">
+                <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1 shrink-0">
                   League:
                 </span>
                 {CRICKET_LEAGUES.map((lg) => {
@@ -724,7 +730,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                         setSelectedTeamIds([]);
                         setSelectedGroup('all');
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5 ${isActive
+                      className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer border flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 ${isActive
                           ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50'
                         }`}
@@ -826,7 +832,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                   </h3>
                   {!isUnsold && (
                     <>
-                      <span className="text-xs font-extrabold text-slate-500">→</span>
+                      <span className="hidden sm:inline text-xs font-extrabold text-slate-500">→</span>
                       <span
                         className="px-2.5 py-0.5 rounded-full text-xs font-black text-white shadow-2xs"
                         style={{ backgroundColor: lastSold.teamColor || '#059669' }}
@@ -844,7 +850,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
               </div>
             </div>
             {!isUnsold && showPrices && lastSold.soldPrice !== undefined && lastSold.soldPrice !== null && (
-              <div className="self-start sm:self-center px-3.5 py-2 rounded-2xl bg-white border border-emerald-200 text-emerald-800 font-mono font-black text-sm shadow-2xs shrink-0">
+              <div className="w-full sm:w-auto text-center sm:text-right px-3.5 py-1.5 sm:py-2 rounded-2xl bg-white/90 border border-emerald-200 text-emerald-800 font-mono font-black text-xs sm:text-sm shadow-2xs shrink-0">
                 Sold: {Number(lastSold.soldPrice).toLocaleString('en-IN')}
               </div>
             )}
@@ -1029,7 +1035,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                     <div className="h-2 w-full" style={{ backgroundColor: accent }} />
 
                     {/* Team Header */}
-                    <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                    <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-2 sm:gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div
                           className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-black text-xs tracking-wider shrink-0 shadow-xs overflow-hidden relative"
@@ -1053,15 +1059,6 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                             {team.name}
                           </h2>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                              {team.league === 'womens'
-                                ? "Women's Cricket"
-                                : team.league === 'kaccha-pakka'
-                                  ? 'Kaccha-Pakka'
-                                  : selectedSport === 'cricket'
-                                    ? 'Main Cricket'
-                                    : SPORT_TABS.find((s) => s.id === selectedSport)?.label || selectedSport}
-                            </p>
                             {team.groupName && (
                               <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-black uppercase tracking-wider">
                                 {team.groupName}
@@ -1072,7 +1069,10 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                             <p className="text-[11px] font-semibold text-slate-600 mt-0.5 truncate">
                               Owners:{' '}
                               <span className="font-bold text-slate-800">
-                                {[(team as any).owner1Name, (team as any).owner2Name].filter(Boolean).join(' & ')}
+                                {[(team as any).owner1Name, (team as any).owner2Name]
+                                  .filter(Boolean)
+                                  .map((n: string) => formatCompactPlayerName(n))
+                                  .join(' & ')}
                               </span>
                             </p>
                           )}
@@ -1080,8 +1080,9 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-extrabold">
-                          {players.length} {players.length === 1 ? 'Player' : 'Players'}
+                        <span className="px-2 py-1 sm:px-2.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-extrabold inline-flex items-center gap-1">
+                          <span>{players.length}</span>
+                          <span className="hidden sm:inline">{players.length === 1 ? 'Player' : 'Players'}</span>
                         </span>
                         <button
                           type="button"
@@ -1205,42 +1206,37 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                                         )}
                                       </div>
                                       <div className="min-w-0 space-y-0.5 flex-1">
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                          <span className="text-sm font-bold text-slate-900">
-                                            {p.name}
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span className="text-sm font-bold text-slate-900 truncate" title={p.name}>
+                                            {formatCompactPlayerName(p.name)}
                                           </span>
                                           {p.isCaptain && (
-                                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black">
+                                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black shrink-0">
                                               C
                                             </span>
                                           )}
                                           {p.isViceCaptain && (
-                                            <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-[10px] font-black">
+                                            <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-[10px] font-black shrink-0">
                                               VC
                                             </span>
                                           )}
                                           {p.centre && (
-                                            <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-400 font-medium">
-                                              <MapPin className="w-2.5 h-2.5" />
-                                              {p.centre}
+                                            <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-400 font-medium truncate">
+                                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                                              <span className="truncate">{p.centre}</span>
                                             </span>
                                           )}
                                         </div>
                                         {styleParts.length > 0 && (
-                                          <p className="text-xs text-slate-600 font-medium">
+                                          <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                                             {styleParts.join(' • ')}
                                           </p>
-                                        )}
-                                        {statParts.length > 0 && (
-                                          <div className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-[10px] font-mono font-bold text-amber-900">
-                                            S6–S8: {statParts.join(' | ')}
-                                          </div>
                                         )}
                                       </div>
                                     </div>
 
                                     {showPrices && p.soldPrice !== undefined && p.soldPrice !== null && (
-                                      <span className="self-start sm:self-center ml-8 sm:ml-0 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono font-extrabold text-xs shrink-0">
+                                      <span className="w-full sm:w-auto text-center sm:text-right px-2.5 py-1 rounded-lg bg-emerald-50/80 text-emerald-800 font-mono font-extrabold text-[11px] sm:text-xs shrink-0">
                                         Sold: {Number(p.soldPrice).toLocaleString('en-IN')}
                                       </span>
                                     )}
