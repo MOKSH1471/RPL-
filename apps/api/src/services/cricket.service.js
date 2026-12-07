@@ -619,3 +619,168 @@ export async function saveScorecardPublished(published) {
   );
   return val === 'true';
 }
+
+/**
+ * Get whether rules page is published on /rules (default true)
+ */
+export async function getRulesPublished() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'rules_published' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value !== null && rows[0].setting_value !== undefined) {
+      return rows[0].setting_value === 'true';
+    }
+  } catch (err) {
+    console.warn('⚠️ [RULES PUBLISHED] Failed to read:', err.message);
+  }
+  return true;
+}
+
+/**
+ * Set whether rules page is published on /rules
+ */
+export async function saveRulesPublished(published) {
+  const val = published === true ? 'true' : 'false';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('rules_published', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [val]
+  );
+  return val === 'true';
+}
+
+/**
+ * Get custom rules content JSON (null if using default Season 9 rules)
+ */
+export async function getRulesContent() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'rules_content' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value) {
+      return JSON.parse(rows[0].setting_value);
+    }
+  } catch (err) {
+    console.warn('⚠️ [RULES CONTENT] Failed to read:', err.message);
+  }
+  return null;
+}
+
+/**
+ * Save custom rules content JSON (or null to reset to default)
+ */
+export async function saveRulesContent(content) {
+  const val = content ? JSON.stringify(content) : '';
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('rules_content', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [val]
+  );
+  return content || null;
+}
+
+/**
+ * Get participants tagged "Female Auction"
+ */
+export async function getFemaleAuctionPool() {
+  const [rows] = await pool.query(
+    `SELECT id, full_name, player_photo_url, general_details
+     FROM ${RPL_DB}.rpl_registrations`
+  );
+  const poolList = [];
+  for (const r of rows) {
+    let gd = {};
+    try {
+      gd = typeof r.general_details === 'string' ? JSON.parse(r.general_details) : (r.general_details || {});
+    } catch {}
+    const rawTags = gd.tags ?? r.tags;
+    let tags = [];
+    if (Array.isArray(rawTags)) tags = rawTags;
+    else if (typeof rawTags === 'string') {
+      try {
+        const parsed = JSON.parse(rawTags);
+        if (Array.isArray(parsed)) tags = parsed;
+      } catch {
+        tags = rawTags.split(',').map((s) => s.trim());
+      }
+    }
+    const hasTag = tags.some((t) => String(t).trim().toLowerCase() === 'female auction');
+    if (hasTag) {
+      poolList.push({
+        id: r.id,
+        name: r.full_name || gd.fullName || 'Player',
+        avatarUrl: r.player_photo_url || null,
+        centre: gd.centre || gd.center || '',
+      });
+    }
+  }
+  return poolList;
+}
+
+/**
+ * Get synced Fortune Wheel state
+ */
+export async function getFortuneWheelState() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT setting_value FROM ${RPL_DB}.rpl_registration_settings WHERE setting_key = 'fortune_wheel_state' LIMIT 1`
+    );
+    if (rows.length > 0 && rows[0].setting_value) {
+      return JSON.parse(rows[0].setting_value);
+    }
+  } catch {}
+  return {
+    pendingTeam: null,
+    pendingWoman: null,
+    pairings: [],
+    spinTrigger: null,
+  };
+}
+
+export async function saveFortuneWheelState(state) {
+  await pool.query(
+    `INSERT INTO ${RPL_DB}.rpl_registration_settings (setting_key, setting_value)
+     VALUES ('fortune_wheel_state', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [JSON.stringify(state)]
+  );
+  return state;
+}
+
+/**
+ * Assign a paired woman to a team in rpl_cricket_teams
+ */
+export async function assignWomanToTeamInDb(woman, teamId) {
+  const [rows] = await pool.query(
+    `SELECT * FROM rpl_cricket_teams WHERE id = ? LIMIT 1`,
+    [teamId]
+  );
+  if (rows.length === 0) return null;
+  const row = rows[0];
+  let players = [];
+  try {
+    players = typeof row.players === 'string' ? JSON.parse(row.players) : (row.players || []);
+  } catch {}
+  const already = players.some((p) => p.id === woman.id || p.registrationId === woman.id);
+  if (!already) {
+    players.push({
+      id: woman.id,
+      registrationId: woman.id,
+      name: woman.name,
+      avatarUrl: woman.avatarUrl || null,
+      centre: woman.centre || '',
+      role: 'Player',
+      isCaptain: false,
+      isViceCaptain: false,
+      soldPrice: null,
+    });
+    await pool.query(
+      `UPDATE rpl_cricket_teams SET players = ? WHERE id = ?`,
+      [JSON.stringify(players), teamId]
+    );
+  }
+  return true;
+}

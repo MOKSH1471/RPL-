@@ -247,12 +247,15 @@ export interface AuctionSpotlightState {
   squadPublished: boolean;
   schedulePublished: boolean;
   scorecardPublished: boolean;
+  rulesPublished: boolean;
+  rulesContent?: any;
+  lastSold?: any | null;
 }
 
 export async function fetchAuctionSpotlightState(): Promise<AuctionSpotlightState> {
   try {
     const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`);
-    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false };
+    if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, rulesPublished: true, rulesContent: null };
     const data = await res.json();
     return {
       player: data?.player || null,
@@ -260,9 +263,12 @@ export async function fetchAuctionSpotlightState(): Promise<AuctionSpotlightStat
       squadPublished: data?.squadPublished !== false,
       schedulePublished: data?.schedulePublished === true,
       scorecardPublished: data?.scorecardPublished === true,
+      rulesPublished: data?.rulesPublished !== false,
+      rulesContent: data?.rulesContent || null,
+      lastSold: data?.lastSold || null,
     };
   } catch {
-    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false };
+    return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, rulesPublished: true, rulesContent: null };
   }
 }
 
@@ -326,6 +332,39 @@ export async function saveSquadPublished(squadPublished: boolean): Promise<boole
     console.error('⚠️ [CRICKET API] Error saving squad publish state:', err);
     return squadPublished;
   }
+}
+
+export async function saveRulesPublished(rulesPublished: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ rulesPublished }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.rulesPublished !== false;
+  } catch (err) {
+    console.error('⚠️ [CRICKET API] Error saving rules publish state:', err);
+    return rulesPublished;
+  }
+}
+
+export async function saveRulesContent(rulesContent: any): Promise<any> {
+  const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify({ rulesContent }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data?.rulesContent || null;
 }
 
 export async function saveSchedulePublished(schedulePublished: boolean): Promise<boolean> {

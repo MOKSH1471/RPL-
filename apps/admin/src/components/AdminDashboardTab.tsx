@@ -81,7 +81,7 @@ export function AdminDashboardTab({ stats, registrations, loading, onNavigateToR
   const maxCentreCount = sortedCentres[0]?.[1] || 1;
 
   const { jerseyInventory, extraTshirtsCount } = React.useMemo(() => {
-    const sizes = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'];
+    const sizes = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '7XL'];
     if (registrations && registrations.length > 0) {
       const counts: Record<string, number> = {};
       let extraCount = 0;

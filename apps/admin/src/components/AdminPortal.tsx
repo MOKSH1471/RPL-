@@ -32,6 +32,7 @@ import { AdminAccommodationTab } from './AdminAccommodationTab';
 import { AdminTransactionsTab } from './AdminTransactionsTab';
 import { AdminExportTab } from './AdminExportTab';
 import { AdminTeamMakerTab } from './AdminTeamMakerTab';
+import { AdminRulesTab } from './AdminRulesTab';
 import { AdminCricketStatsTab } from './AdminCricketStatsTab';
 import { AdminFeedbackTab } from './AdminFeedbackTab';
 import { PlayerDetailModal } from './PlayerDetailModal';
@@ -75,7 +76,7 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
     return 'dashboard';
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'registrations' | 'accommodation' | 'transactions' | 'exports' | 'teams' | 'stats' | 'scorer' | 'feedback'>(getInitialTab);
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'registrations' | 'accommodation' | 'transactions' | 'exports' | 'teams' | 'stats' | 'scorer' | 'feedback' | 'rules'>(getInitialTab);
   const [stats, setStats] = useState<any>(null);
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [accommodationList, setAccommodationList] = useState<any[]>([]);
@@ -317,6 +318,7 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
               visible: canViewScorer,
             },
             { id: 'feedback' as const, label: 'Feedback Center', shortLabel: 'Feedback', icon: <MessageSquareHeart className="w-3.5 h-3.5 text-amber-500 shrink-0" />, visible: canViewFeedback },
+            { id: 'rules' as const, label: 'Rules', shortLabel: 'Rules', icon: <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />, visible: canViewTeams },
           ].filter((item) => item.visible);
 
           return (
@@ -523,6 +525,10 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
 
         {activeTab === 'feedback' && canViewFeedback && (
           <AdminFeedbackTab />
+        )}
+
+        {activeTab === 'rules' && canViewTeams && (
+          <AdminRulesTab />
         )}
 
         {activeTab === 'scorer' && (

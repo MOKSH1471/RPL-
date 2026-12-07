@@ -16,6 +16,7 @@ import { FAQPage } from '@/components/pages/FAQPage';
 import { RulesPage } from '@/components/pages/RulesPage';
 import { SchedulePage } from '@/components/pages/SchedulePage';
 import { SquadsPage } from '@/components/pages/SquadsPage';
+import { FortuneWheelPage } from '@/components/pages/FortuneWheelPage';
 import { FeedbackPage } from '@/components/pages/FeedbackPage';
 import { AuctionFeedbackPage } from '@/components/pages/AuctionFeedbackPage';
 import { ScorecardPage } from '@/components/scorecard/ScorecardPage';
@@ -28,7 +29,7 @@ import { LeagueType } from '@/types';
 import { warmUpBackend } from '@/lib/api';
 
 export function App() {
-  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'feedback' | 'auction-feedback'>('home');
+  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
   const [selectedLeague, setSelectedLeague] = useState<LeagueType>('cricket');
   const [showIntro, setShowIntro] = useState(true);
   const [isCheckStatusOpen, setIsCheckStatusOpen] = useState(false);
@@ -119,6 +120,10 @@ export function App() {
       ) {
         setCurrentPage('rules');
         setShowIntro(false);
+      } else if (path === '/team-wheel' || hash === '#/team-wheel' || hash === '#team-wheel') {
+        setCurrentPage('team-wheel');
+      } else if (path === '/selected-womens' || hash === '#/selected-womens' || hash === '#selected-womens') {
+        setCurrentPage('selected-womens');
       } else if (
         path === '/squad' ||
         path.startsWith('/squad') ||
@@ -278,6 +283,14 @@ export function App() {
         onCheckPassClick={() => setIsCheckStatusOpen(true)}
       />
     );
+  }
+
+  if (currentPage === 'team-wheel') {
+    return <FortuneWheelPage mode="team" onBackToHome={handleBackToHome} />;
+  }
+
+  if (currentPage === 'selected-womens') {
+    return <FortuneWheelPage mode="woman" onBackToHome={handleBackToHome} />;
   }
 
   if (currentPage === 'squad') {
