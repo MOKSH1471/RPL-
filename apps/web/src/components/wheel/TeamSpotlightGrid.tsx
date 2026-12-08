@@ -2,17 +2,20 @@ import React, { useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Sparkles } from 'lucide-react';
 import { WheelItem } from './FortuneWheel';
+import { playFanfare, playTick } from '@/lib/wheelSound';
 
 interface TeamSpotlightGridProps {
   items: WheelItem[];
   onSpinStart?: () => void;
   onSpinEnd: (winner: WheelItem) => void;
+  muted?: boolean;
 }
 
 export const TeamSpotlightGrid: React.FC<TeamSpotlightGridProps> = ({
   items,
   onSpinStart,
   onSpinEnd,
+  muted = false,
 }) => {
   const [isSpinning, setIsSpinning] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -34,6 +37,7 @@ export const TeamSpotlightGrid: React.FC<TeamSpotlightGridProps> = ({
       if (step < totalSteps) {
         const pick = available[Math.floor(Math.random() * available.length)];
         setHighlightedId(pick.id);
+        playTick(muted);
         // Gradually slow down from 70ms to 320ms
         const progress = step / totalSteps;
         const delay = 70 + Math.pow(progress, 2.2) * 260;
@@ -41,6 +45,7 @@ export const TeamSpotlightGrid: React.FC<TeamSpotlightGridProps> = ({
       } else {
         setHighlightedId(winner.id);
         setIsSpinning(false);
+        playFanfare(muted);
         confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
         onSpinEnd(winner);
       }

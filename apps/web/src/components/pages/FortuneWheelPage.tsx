@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Lock, RotateCcw, Sparkles, Trophy } from 'lucide-react';
+import { ArrowLeft, Lock, Maximize2, Minimize2, RotateCcw, Sparkles, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { FortuneWheel, WheelItem } from '@/components/wheel/FortuneWheel';
 import { TeamSpotlightGrid } from '@/components/wheel/TeamSpotlightGrid';
+import { TeamRouletteStrip } from '@/components/wheel/TeamRouletteStrip';
+import { TeamMysteryCards } from '@/components/wheel/TeamMysteryCards';
+import { TeamPodiumReveal } from '@/components/wheel/TeamPodiumReveal';
+import { TeamVerticalReel } from '@/components/wheel/TeamVerticalReel';
 import { API_BASE_URL } from '@/lib/api';
 
 function getDriveDirectImageUrl(url: string): string {
@@ -63,6 +67,17 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
     spinTrigger: null,
   });
   const [lastWinner, setLastWinner] = useState<WheelItem | null>(null);
+  const [teamUiMode] = useState<'grid' | 'roulette' | 'cards' | 'podium' | 'reel'>('podium');
+  const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  };
 
   useEffect(() => {
     if (!unlocked) return;
@@ -243,6 +258,22 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setMuted((m) => !m)}
+              className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              title={muted ? 'Unmute sounds' : 'Mute sounds'}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen / Projector Mode'}
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
               onClick={handleReset}
               className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -303,14 +334,69 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
             )}
           </div>
 
+          {/* {mode === 'team' && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              {[
+                { id: 'grid', label: 'Spotlight Grid' },
+                { id: 'roulette', label: 'Roulette Strip' },
+                { id: 'cards', label: 'Mystery Cards' },
+                { id: 'podium', label: 'Auction Hammer' },
+                { id: 'reel', label: 'Vertical Reel' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTeamUiMode(opt.id as any)}
+                  className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                    teamUiMode === opt.id
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )} */}
+
           {wheelItems.length === 0 ? (
             <p className="py-12 text-xs font-bold text-slate-400">Loading wheel entries...</p>
           ) : mode === 'team' ? (
-            <TeamSpotlightGrid
-              items={wheelItems}
-              onSpinStart={handleSpinStart}
-              onSpinEnd={handleSpinEnd}
-            />
+            teamUiMode === 'roulette' ? (
+              <TeamRouletteStrip
+                items={wheelItems}
+                onSpinStart={handleSpinStart}
+                onSpinEnd={handleSpinEnd}
+              />
+            ) : teamUiMode === 'cards' ? (
+              <TeamMysteryCards
+                items={wheelItems}
+                onSpinStart={handleSpinStart}
+                onSpinEnd={handleSpinEnd}
+                muted={muted}
+              />
+            ) : teamUiMode === 'podium' ? (
+              <TeamPodiumReveal
+                items={wheelItems}
+                onSpinStart={handleSpinStart}
+                onSpinEnd={handleSpinEnd}
+                muted={muted}
+              />
+            ) : teamUiMode === 'reel' ? (
+              <TeamVerticalReel
+                items={wheelItems}
+                onSpinStart={handleSpinStart}
+                onSpinEnd={handleSpinEnd}
+                muted={muted}
+              />
+            ) : (
+              <TeamSpotlightGrid
+                items={wheelItems}
+                onSpinStart={handleSpinStart}
+                onSpinEnd={handleSpinEnd}
+                muted={muted}
+              />
+            )
           ) : (
             <FortuneWheel
               items={wheelItems}
@@ -322,7 +408,7 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
 
           {lastWinner && (
             <div
-              className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+              className="fixed inset-0 !mt-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
               onClick={() => setLastWinner(null)}
             >
               <div
@@ -417,13 +503,13 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
             </p>
           ) : (
             <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-              {wheelState.pairings.map((p, idx) => (
+              {[...wheelState.pairings].reverse().map((p, idx) => (
                 <div
                   key={`${p.teamId}-${p.womanId}`}
                   className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
                 >
                   <span className="font-extrabold text-slate-900 truncate">
-                    {idx + 1}. {formatCompactName(p.womanName)}
+                    {wheelState.pairings.length - idx}. {formatCompactName(p.womanName)}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-black shrink-0">
                     {p.teamName}
