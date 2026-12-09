@@ -51,6 +51,13 @@ import { MatchScorecardView } from './MatchScorecardView';
 import { NewMatchModal } from './NewMatchModal';
 import { MatchHub } from './MatchHub';
 import { MatchSchedulingWizard } from './MatchSchedulingWizard';
+import { StartMatchTossModal } from './StartMatchTossModal';
+import { EditMatchScheduleModal } from './EditMatchScheduleModal';
+import {
+  OverSpecialType,
+  calculateSpecialOverAdjustment,
+  shouldRetireAt36,
+} from '@/lib/season9Rules';
 
 interface ScorerPageProps {
   onBackToHome: () => void;
@@ -70,6 +77,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
   const [hubSportFilter, setHubSportFilter] = useState<'all' | 'cricket' | 'football' | 'table-tennis' | 'carrom'>('all');
   const [schedulePublished, setSchedulePublished] = useState<boolean>(false);
   const [scorecardPublished, setScorecardPublished] = useState<boolean>(false);
+  const [pendingTossMatch, setPendingTossMatch] = useState<CricketMatch | null>(null);
+  const [editingMatchSchedule, setEditingMatchSchedule] = useState<CricketMatch | null>(null);
 
   useEffect(() => {
     fetchAuctionSpotlightState().then((st) => {
@@ -250,7 +259,39 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
   if (currentInnings.activeStrikerId) unavailablePlayerIds.add(currentInnings.activeStrikerId);
   if (currentInnings.activeNonStrikerId) unavailablePlayerIds.add(currentInnings.activeNonStrikerId);
 
-  const availableBatsmen = battingTeam.players.filter((p) => !unavailablePlayerIds.has(p.id));
+  const freshBatsmen = battingTeam.players.filter((p) => !unavailablePlayerIds.has(p.id));
+  const retiredAt36Players = battingTeam.players.filter((p) =>
+    currentInnings.batsmen.some((b) => b.playerId === p.id && b.isRetiredAt36 && !b.isOut)
+  );
+  // Retired-at-36 batters can return only once all other batters are out/unavailable
+  const availableBatsmen = freshBatsmen.length > 0 ? freshBatsmen : retiredAt36Players;
+
+  const currentOverNumberUI = Math.floor(currentInnings.legalBallsBowled / 6);
+  const currentOverType: OverSpecialType =
+    currentInnings.specialOvers?.[currentOverNumberUI] || 'normal';
+  const usedFemaleOverEntry = Object.entries(currentInnings.specialOvers || {}).find(
+    ([ov, t]) => t === 'female' && Number(ov) !== currentOverNumberUI
+  );
+  const usedSuperOverEntry = Object.entries(currentInnings.specialOvers || {}).find(
+    ([ov, t]) => t === 'super' && Number(ov) !== currentOverNumberUI
+  );
+
+  const handleSetCurrentOverType = (overType: OverSpecialType) => {
+    if (currentInnings.currentOverBalls.length > 0) return;
+    setMatch((prev) => {
+      const innKey = prev.currentInningsNumber === 1 ? 'innings1' : 'innings2';
+      const inn = { ...prev[innKey]! };
+      const ov = Math.floor(inn.legalBallsBowled / 6);
+      inn.specialOvers = {
+        ...(inn.specialOvers || {}),
+        [ov]: overType,
+      };
+      return {
+        ...prev,
+        [innKey]: inn,
+      };
+    });
+  };
 
   // Strike Rotation Helper
   const handleRotateStrike = () => {
@@ -319,6 +360,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             ...updatedBatsmen[existingIdx],
             isStriker: true,
             isOut: false,
+            isRetiredAt36: false,
+            dismissalText: undefined,
           };
         } else {
           updatedBatsmen.push({
@@ -340,6 +383,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             ...updatedBatsmen[existingIdx],
             isStriker: false,
             isOut: false,
+            isRetiredAt36: false,
+            dismissalText: undefined,
           };
         } else {
           updatedBatsmen.push({
@@ -476,6 +521,18 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
           b.isOut = true;
           b.isStriker = false;
           b.dismissalText = `${wicketType}${fielderName ? ` c ${fielderName}` : ''} b ${activeBowler?.name || ''}`;
+        } else if (!b.isOut && !b.isRetiredAt36 && !b.hasRetiredAt36Once) {
+          const playerObj = battingTeam.players.find((p) => p.id === b.playerId);
+          const isWoman = (playerObj?.gender || '').toLowerCase() === 'female';
+          if (shouldRetireAt36({ stage: prev.stage, isWoman, runs: b.runs })) {
+            b.isRetiredAt36 = true;
+            b.hasRetiredAt36Once = true;
+            b.isStriker = false;
+            b.dismissalText = 'Retired (36+)';
+            inn.activeStrikerId = '';
+            setChangeBatsmanTarget('striker');
+            setIsChangeBatsmanOpen(true);
+          }
         }
         updatedBatsmen[strikerIdx] = b;
       }
@@ -605,6 +662,34 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         if (endS) inn.activeStrikerId = endS.playerId;
         if (endNS) inn.activeNonStrikerId = endNS.playerId;
 
+        // Apply Season 9 Special Over (Female Over / Super Over) adjustment at over completion
+        const overType = inn.specialOvers?.[currentOverNumber] || 'normal';
+        if (overType === 'female' || overType === 'super') {
+          const overBalls = inn.balls.filter((b) => b.overNumber === currentOverNumber);
+          const runsScored = overBalls.reduce((sum, b) => sum + b.totalBallRuns, 0);
+          let menWickets = 0;
+          let womanWickets = 0;
+          overBalls.forEach((b) => {
+            if (!b.isWicket) return;
+            const outId = b.dismissedPlayerId || b.strikerId;
+            const outPlayer = battingTeam.players.find((p) => p.id === outId);
+            if ((outPlayer?.gender || '').toLowerCase() === 'female') {
+              womanWickets += 1;
+            } else {
+              menWickets += 1;
+            }
+          });
+          const adj = calculateSpecialOverAdjustment({
+            overType,
+            runsScored,
+            menWickets,
+            womanWickets,
+          });
+          inn.totalRuns = Math.max(0, inn.totalRuns + adj);
+          ballEvent.specialOverAdjustment = adj;
+          ballEvent.commentary += ` [${overType === 'female' ? 'FEMALE' : 'SUPER'} OVER ADJ: ${adj >= 0 ? '+' : ''}${adj}]`;
+        }
+
         // Reset current over ball indicators
         inn.currentOverBalls = [];
 
@@ -681,7 +766,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       if (!lastBall) return prev;
 
       // 1. Revert Innings Totals
-      inn.totalRuns = Math.max(0, inn.totalRuns - lastBall.totalBallRuns);
+      inn.totalRuns = Math.max(0, inn.totalRuns - lastBall.totalBallRuns - (lastBall.specialOverAdjustment || 0));
       if (lastBall.isWicket) inn.totalWickets = Math.max(0, inn.totalWickets - 1);
       if (lastBall.isLegalDelivery) inn.legalBallsBowled = Math.max(0, inn.legalBallsBowled - 1);
       inn.isCompleted = false;
@@ -723,6 +808,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         if (lastBall.runsOffBat === 4) b.fours = Math.max(0, b.fours - 1);
         if (lastBall.runsOffBat === 6) b.sixes = Math.max(0, b.sixes - 1);
         b.strikeRate = b.balls > 0 ? (b.runs / b.balls) * 100 : 0;
+        if (b.isRetiredAt36 && b.runs < 36) {
+          b.isRetiredAt36 = false;
+          b.hasRetiredAt36Once = false;
+          b.dismissalText = undefined;
+        }
         updatedBatsmen[strikerIdx] = b;
       }
 
@@ -1157,6 +1247,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             activeMatchId={match.id}
             isScorecardAdmin={isScorecardAdmin}
             onSelectMatch={(selected) => {
+              // Only prompt Toss & Openers for upcoming matches that haven't had a toss yet
+              if (selected.status === 'upcoming' && !selected.tossWinnerId) {
+                setPendingTossMatch(selected);
+                return;
+              }
               const matchToLoad =
                 selected.status === 'upcoming'
                   ? { ...selected, status: 'live' as const }
@@ -1175,6 +1270,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             onOpenScheduleWizard={() => setViewMode('wizard')}
             onResetMatch={handleResetSingleMatch}
             onDeleteMatch={handleDeleteMatch}
+            onEditMatch={(m) => setEditingMatchSchedule(m)}
           />
           </div>
         )}
@@ -1310,6 +1406,64 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 setIsChangeBatsmanOpen(true);
               }}
             />
+
+            {/* Season 9 Special Over Selector (Normal / Female Over / Super Over) */}
+            {match.status !== 'completed' && (
+              <div className="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center space-x-2 text-xs">
+                  <span className="font-extrabold text-slate-800">
+                    Over {currentOverNumberUI + 1} Type:
+                  </span>
+                  {currentInnings.currentOverBalls.length > 0 && (
+                    <span className="text-[11px] text-slate-400 font-medium">
+                      (Locked once over starts)
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentInnings.currentOverBalls.length > 0}
+                    onClick={() => handleSetCurrentOverType('normal')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      currentOverType === 'normal'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    } ${currentInnings.currentOverBalls.length > 0 ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                  >
+                    Normal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentInnings.currentOverBalls.length > 0 || Boolean(usedFemaleOverEntry)}
+                    onClick={() => handleSetCurrentOverType('female')}
+                    title={usedFemaleOverEntry ? `Female Over already used in Over ${Number(usedFemaleOverEntry[0]) + 1}` : 'Halves runs & -5 per man wicket'}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      currentOverType === 'female'
+                        ? 'bg-pink-600 text-white border-pink-600'
+                        : 'bg-pink-50 text-pink-800 border-pink-200 hover:bg-pink-100'
+                    } ${currentInnings.currentOverBalls.length > 0 || usedFemaleOverEntry ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                  >
+                    Female Over (÷2){usedFemaleOverEntry ? ` • Used Ov ${Number(usedFemaleOverEntry[0]) + 1}` : ''}
+                  </button>
+                  {match.oversPerSide <= 6 && (
+                    <button
+                      type="button"
+                      disabled={currentInnings.currentOverBalls.length > 0 || Boolean(usedSuperOverEntry)}
+                      onClick={() => handleSetCurrentOverType('super')}
+                      title={usedSuperOverEntry ? `Super Over already used in Over ${Number(usedSuperOverEntry[0]) + 1}` : 'Doubles runs & -5 per wicket'}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                        currentOverType === 'super'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                      } ${currentInnings.currentOverBalls.length > 0 || usedSuperOverEntry ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                    >
+                      Super Over (×2){usedSuperOverEntry ? ` • Used Ov ${Number(usedSuperOverEntry[0]) + 1}` : ''}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Over Delivery Strip */}
             <OverTimeline
@@ -1593,6 +1747,44 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 setViewMode('hub');
               }
         }
+      />
+
+      {/* Toss & Openers Modal for Scheduled Upcoming Matches */}
+      <StartMatchTossModal
+        match={pendingTossMatch}
+        onCancel={() => setPendingTossMatch(null)}
+        onConfirmStart={(updatedMatch) => {
+          setPendingTossMatch(null);
+          setMatch(updatedMatch);
+          saveMatchToStorage(updatedMatch);
+          setMatchesList((prev) => {
+            const updated = prev.map((m) => (m.id === updatedMatch.id ? updatedMatch : m));
+            saveMatchesList(updated);
+            return updated;
+          });
+          syncMatchToDb(updatedMatch);
+          setActiveTab('scorer');
+          setViewMode('scoring');
+        }}
+      />
+
+      {/* Edit Match Schedule Modal */}
+      <EditMatchScheduleModal
+        match={editingMatchSchedule}
+        onClose={() => setEditingMatchSchedule(null)}
+        onSave={(updatedMatch) => {
+          setEditingMatchSchedule(null);
+          setMatchesList((prev) => {
+            const updated = prev.map((m) => (m.id === updatedMatch.id ? updatedMatch : m));
+            saveMatchesList(updated);
+            return updated;
+          });
+          if (match.id === updatedMatch.id) {
+            setMatch(updatedMatch);
+            saveMatchToStorage(updatedMatch);
+          }
+          syncMatchToDb(updatedMatch);
+        }}
       />
     </div>
   );

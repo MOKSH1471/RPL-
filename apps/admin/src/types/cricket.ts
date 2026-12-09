@@ -77,6 +77,8 @@ export interface LiveBatsman {
   strikeRate: number;
   isStriker: boolean;
   isOut: boolean;
+  isRetiredAt36?: boolean;
+  hasRetiredAt36Once?: boolean;
   dismissalText?: string;
   bowlerId?: string;
   fielderId?: string;
@@ -117,6 +119,7 @@ export interface BallEvent {
   dismissedPlayerId?: string;
   dismissedPlayerName?: string;
   fielderName?: string;
+  specialOverAdjustment?: number;
   commentary: string;
   timestamp: number;
 }
@@ -151,6 +154,7 @@ export interface InningsState {
   currentOverBalls: BallEvent[];
   fallOfWickets: FallOfWicket[];
   isCompleted: boolean;
+  specialOvers?: Record<number, 'normal' | 'female' | 'super'>;
 }
 
 export interface CricketMatch {

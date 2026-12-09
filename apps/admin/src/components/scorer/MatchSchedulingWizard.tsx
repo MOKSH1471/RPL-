@@ -30,6 +30,8 @@ import {
 import { CricketMatch, CricketTeam, CricketPlayer } from '@/types/cricket';
 import { DEFAULT_TEAMS, createConfiguredMatch } from '@/lib/cricketMockData';
 import { fetchCricketTeamsFromDb } from '@/lib/cricketApi';
+import { getDefaultOversForStage } from '@/lib/season9Rules';
+import { RPL_TOURNAMENT_DATES, isAllowedTournamentDate } from '@/lib/dateUtils';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface MatchSchedulingWizardProps {
@@ -55,7 +57,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
   const [stage, setStage] = useState('League Match');
   const [venue, setVenue] = useState('RPL Main Stadium (Under Floodlights)');
   const [scheduledAt, setScheduledAt] = useState<string>('');
-  const [oversInput, setOversInput] = useState<number>(8);
+  const [oversInput, setOversInput] = useState<number>(() => getDefaultOversForStage('League Match'));
   const bulkCsvInputRef = React.useRef<HTMLInputElement | null>(null);
   const [selectedSport, setSelectedSport] = useState<'cricket' | 'football' | 'table-tennis' | 'carrom'>('cricket');
   const [halfDurationMins, setHalfDurationMins] = useState<number>(20);
@@ -123,8 +125,8 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
     const t4 = teams[3]?.name || t2;
     const header = 'Match Number,Sport,Team A,Team B,Date & Time (YYYY-MM-DD HH:mm),Stage,Overs';
     const rows = [
-      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-10 18:00","League Match",8`,
-      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-10 20:00","League Match",8`,
+      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-25 18:00","League Match",6`,
+      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-26 20:00","League Match",6`,
     ];
     const csv = '\uFEFF' + [header, ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -199,7 +201,11 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
         skipped.push(`Row ${i + 1}: [${sportId}] "${tAName}" vs "${tBName}"`);
         continue;
       }
-      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 8));
+      if (dtRaw && !isAllowedTournamentDate(dtRaw)) {
+        skipped.push(`Row ${i + 1}: Invalid date "${dtRaw}" (only Dec 25, 26, or 27, 2026 allowed)`);
+        continue;
+      }
+      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 6));
       const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
       const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
       const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
@@ -503,8 +509,8 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
     const t4 = teams[3]?.name || t2;
     const header = 'Match Number,Sport,Team A,Team B,Date & Time (YYYY-MM-DD HH:mm),Stage,Overs';
     const rows = [
-      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-10 18:00","League Match",8`,
-      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-10 20:00","League Match",8`,
+      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-25 18:00","League Match",6`,
+      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-26 20:00","League Match",6`,
     ];
     const csv = '\uFEFF' + [header, ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -579,7 +585,11 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
         skipped.push(`Row ${i + 1}: [${sportId}] "${tAName}" vs "${tBName}"`);
         continue;
       }
-      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 8));
+      if (dtRaw && !isAllowedTournamentDate(dtRaw)) {
+        skipped.push(`Row ${i + 1}: Invalid date "${dtRaw}" (only Dec 25, 26, or 27, 2026 allowed)`);
+        continue;
+      }
+      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 6));
       const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
       const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
       const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
@@ -716,8 +726,8 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
     const t4 = teams[3]?.name || t2;
     const header = 'Match Number,Sport,Team A,Team B,Date & Time (YYYY-MM-DD HH:mm),Stage,Overs';
     const rows = [
-      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-10 18:00","League Match",8`,
-      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-10 20:00","League Match",8`,
+      `${nextMatchNumber},"Cricket","${t1}","${t2}","2026-12-25 18:00","League Match",6`,
+      `${nextMatchNumber + 1},"Cricket","${t3}","${t4}","2026-12-26 20:00","League Match",6`,
     ];
     const csv = '\uFEFF' + [header, ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -792,7 +802,11 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
         skipped.push(`Row ${i + 1}: [${sportId}] "${tAName}" vs "${tBName}"`);
         continue;
       }
-      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 8));
+      if (dtRaw && !isAllowedTournamentDate(dtRaw)) {
+        skipped.push(`Row ${i + 1}: Invalid date "${dtRaw}" (only Dec 25, 26, or 27, 2026 allowed)`);
+        continue;
+      }
+      const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 6));
       const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
       const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
       const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
@@ -1228,21 +1242,57 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       <input
                         type="text"
                         value={stage}
-                        onChange={(e) => setStage(e.target.value)}
+                        onChange={(e) => {
+                          const nextStage = e.target.value;
+                          setStage(nextStage);
+                          setOversInput(getDefaultOversForStage(nextStage));
+                        }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
                       />
                     </div>
 
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
-                        Match Date &amp; Time
+                        Match Date &amp; Time <span className="text-[10px] font-semibold text-amber-700 normal-case">(Dec 25–27, 2026 only)</span>
                       </label>
-                      <input
-                        type="datetime-local"
-                        value={scheduledAt}
-                        onChange={(e) => setScheduledAt(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
-                      />
+                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {RPL_TOURNAMENT_DATES.map((d) => {
+                            const selectedDate = scheduledAt.slice(0, 10);
+                            const currentTime = scheduledAt.includes('T')
+                              ? scheduledAt.slice(11, 16)
+                              : scheduledAt.includes(' ')
+                                ? scheduledAt.slice(11, 16)
+                                : '18:00';
+                            const isSelected = selectedDate === d.value;
+                            return (
+                              <button
+                                key={d.value}
+                                type="button"
+                                onClick={() => setScheduledAt(isSelected ? '' : `${d.value}T${currentTime || '18:00'}`)}
+                                className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-slate-900 text-amber-300 border-slate-900'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                }`}
+                              >
+                                {d.label.replace(' 2026', '')}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {scheduledAt && (
+                          <input
+                            type="time"
+                            value={scheduledAt.slice(11, 16) || '18:00'}
+                            onChange={(e) => {
+                              const datePart = scheduledAt.slice(0, 10) || RPL_TOURNAMENT_DATES[0].value;
+                              setScheduledAt(`${datePart}T${e.target.value || '18:00'}`);
+                            }}
+                            className="w-full px-3 py-1.5 rounded-xl border border-slate-300 font-semibold text-xs"
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
