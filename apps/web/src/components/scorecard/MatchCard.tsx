@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react';
 
 interface MatchCardProps {
   match: CricketMatch;
-  onSelect: (match: CricketMatch) => void;
+  onSelect: (match: CricketMatch, initialView?: 'scorecard' | 'ball_by_ball') => void;
 }
 
 export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
@@ -326,10 +326,23 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
       {/* ── Bottom Summary Row: Context & Scorecard Action ── */}
       <div className="pt-2 sm:pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs sm:text-[13px] text-slate-600">
         <span className="line-clamp-1 pr-2 font-medium text-slate-600">{getMatchContextLine()}</span>
-        <span className="shrink-0 flex items-center text-amber-700 font-bold group-hover:text-amber-800 transition-colors text-xs">
-          <span>Scorecard</span>
-          <ChevronRight className="w-3.5 h-3.5 ml-0.5 group-hover:translate-x-0.5 transition-transform" />
-        </span>
+        <div className="shrink-0 flex items-center space-x-3">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(match, 'ball_by_ball');
+            }}
+            className="flex items-center text-slate-600 hover:text-amber-700 font-bold transition-colors text-xs cursor-pointer"
+          >
+            <span>Ball-by-Ball</span>
+            <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+          </button>
+          <span className="flex items-center text-amber-700 font-bold group-hover:text-amber-800 transition-colors text-xs">
+            <span>Scorecard</span>
+            <ChevronRight className="w-3.5 h-3.5 ml-0.5 group-hover:translate-x-0.5 transition-transform" />
+          </span>
+        </div>
       </div>
     </div>
   );

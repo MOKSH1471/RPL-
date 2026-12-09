@@ -4,7 +4,7 @@ export type CricketFormat = 'T10' | 'T20' | 'BOX' | 'CUSTOM';
 export type MatchStatus = 'upcoming' | 'live' | 'innings_break' | 'completed' | 'abandoned';
 export type TossDecision = 'bat' | 'bowl';
 export type ExtraType = 'none' | 'wide' | 'noball' | 'bye' | 'legbye';
-export type WicketType = 'none' | 'bowled' | 'caught' | 'run_out' | 'lbw' | 'stumped' | 'hit_wicket';
+export type WicketType = 'none' | 'bowled' | 'caught' | 'run_out' | 'lbw' | 'stumped' | 'hit_wicket' | 'retired_hurt';
 
 export interface CricketPlayer {
   id: string;
@@ -77,6 +77,8 @@ export interface LiveBatsman {
   strikeRate: number;
   isStriker: boolean;
   isOut: boolean;
+  isRetiredAt36?: boolean;
+  hasRetiredAt36Once?: boolean;
   dismissalText?: string;
   bowlerId?: string;
   fielderId?: string;
@@ -117,6 +119,7 @@ export interface BallEvent {
   dismissedPlayerId?: string;
   dismissedPlayerName?: string;
   fielderName?: string;
+  specialOverAdjustment?: number;
   commentary: string;
   timestamp: number;
 }
@@ -140,6 +143,7 @@ export interface InningsState {
     noballs: number;
     byes: number;
     legbyes: number;
+    bonus?: number;
     total: number;
   };
   activeStrikerId: string;
@@ -151,6 +155,7 @@ export interface InningsState {
   currentOverBalls: BallEvent[];
   fallOfWickets: FallOfWicket[];
   isCompleted: boolean;
+  specialOvers?: Record<number, 'normal' | 'female' | 'super'>;
 }
 
 export interface CricketMatch {

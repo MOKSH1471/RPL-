@@ -141,16 +141,14 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
         };
       });
     }
-    return women.map((w) => {
-      const pairedTeam = pairedWomanMap.get(w.id);
-      return {
+    return women
+      .filter((w) => !pairedWomanMap.has(w.id) && wheelState.pendingWoman?.id !== w.id)
+      .map((w) => ({
         id: w.id,
         label: formatCompactName(w.name),
         subLabel: w.centre,
-        disabled: Boolean(pairedTeam) || wheelState.pendingWoman?.id === w.id,
-        pairedWith: pairedTeam,
-      };
-    });
+        disabled: false,
+      }));
   }, [mode, teams, women, wheelState]);
 
   const handleSpinStart = () => {
@@ -250,7 +248,7 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
             <button
               type="button"
               onClick={() => {
-                window.location.hash = '/squad';
+                window.location.href = '/#/squad';
               }}
               className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
             >
@@ -319,21 +317,6 @@ export const FortuneWheelPage: React.FC<FortuneWheelPageProps> = ({
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-col items-center space-y-5">
-          <div className="text-center space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-black uppercase tracking-wider">
-              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              <span>{mode === 'team' ? 'Main Cricket Teams (15)' : 'Female Auction Pool (15)'}</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">
-              {mode === 'team' ? 'Team Selection Wheel' : 'Women Selection Wheel'}
-            </h1>
-            {mode === 'team' && (
-              <p className="text-xs text-slate-500">
-                Spinning here automatically spins the Women&apos;s Wheel!
-              </p>
-            )}
-          </div>
-
           {/* {mode === 'team' && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
               {[

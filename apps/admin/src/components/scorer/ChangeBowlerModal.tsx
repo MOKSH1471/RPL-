@@ -4,6 +4,7 @@ import { X, UserRoundPlus, CheckCircle2 } from 'lucide-react';
 import { CricketPlayer, LiveBowler } from '@/types/cricket';
 import { formatOvers } from '@/lib/cricketMockData';
 import { useEscapeKey } from '@/lib/useEscapeKey';
+import { canBowlerBowlAnotherOver } from '@/lib/season9Rules';
 
 interface ChangeBowlerModalProps {
   isOpen: boolean;
@@ -30,7 +31,7 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<string>('');
 
-  useEscapeKey(isOpen, onClose);
+  useEscapeKey(isOpen && !isOverEndPrompt, onClose);
 
   if (!isOpen) return null;
 
@@ -39,7 +40,12 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
       alert('Please select a bowler!');
       return;
     }
+    if (selectedId === currentBowlerId || (isOverEndPrompt && selectedId === previousBowlerId)) {
+      alert('Same bowler cannot bowl two consecutive overs!');
+      return;
+    }
     onSelectBowler(selectedId);
+    setSelectedId('');
   };
 
   return (
@@ -83,60 +89,79 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
             )}
 
             <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-              {bowlingTeamPlayers.map((player) => {
-                const record = bowlerRecords.find((b) => b.playerId === player.id);
-                const isCurrent = player.id === currentBowlerId;
-                const isPrev = isOverEndPrompt && player.id === previousBowlerId;
-                const maxQuotaOvers = Math.ceil((oversPerSide || 10) / 5);
-                const isQuotaExceeded = record ? record.legalBalls >= maxQuotaOvers * 6 : false;
-                const isSelected = selectedId === player.id;
+              {(() => {
+                const bowlerOversCompleted: Record<string, number> = {};
+                bowlerRecords.forEach((b) => {
+                  bowlerOversCompleted[b.playerId] = Math.floor(b.legalBalls / 6);
+                });
 
-                const oversFormatted = record ? formatOvers(record.legalBalls) : '0.0';
-                const wickets = record ? record.wickets : 0;
-                const runs = record ? record.runsConceded : 0;
+                return bowlingTeamPlayers.map((player) => {
+                  const record = bowlerRecords.find((b) => b.playerId === player.id);
+                  const isCurrent = player.id === currentBowlerId;
+                  const isPrev = isOverEndPrompt && player.id === previousBowlerId;
+                  const quotaCheck = canBowlerBowlAnotherOver({
+                    oversPerSide: oversPerSide || 6,
+                    bowlerOversCompleted,
+                    bowlerId: player.id,
+                  });
+                  const isQuotaExceeded = !quotaCheck.allowed;
+                  const isSelected = selectedId === player.id;
 
-                return (
-                  <button
-                    key={player.id}
-                    type="button"
-                    disabled={isCurrent || isPrev || isQuotaExceeded}
-                    onClick={() => setSelectedId(player.id)}
-                    className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
-                      isSelected
-                        ? 'border-amber-500 bg-amber-50/70 text-slate-950 font-bold'
-                        : isCurrent || isPrev
-                        ? 'opacity-40 border-slate-200 bg-slate-100 cursor-not-allowed'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 cursor-pointer'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center space-x-1.5">
-                        <span className="font-bold text-xs text-slate-900">{player.name}</span>
-                        {isCurrent && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded">
-                            Active
-                          </span>
-                        )}
-                        {isPrev && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 bg-slate-200 text-slate-700 rounded">
-                            Last Over
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                        {player.bowlingStyle || player.role}
-                      </div>
-                    </div>
+                  const oversFormatted = record ? formatOvers(record.legalBalls) : '0.0';
+                  const wickets = record ? record.wickets : 0;
+                  const runs = record ? record.runsConceded : 0;
 
-                    <div className="text-right flex items-center space-x-2">
-                      <div className="text-xs font-mono font-bold text-slate-700">
-                        {oversFormatted} ov • {wickets}/{runs}
+                  return (
+                    <button
+                      key={player.id}
+                      type="button"
+                      disabled={isCurrent || isPrev || isQuotaExceeded}
+                      title={isQuotaExceeded ? quotaCheck.reason : undefined}
+                      onClick={() => setSelectedId(player.id)}
+                      className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
+                        isSelected
+                          ? 'border-amber-500 bg-amber-50/70 text-slate-950 font-bold'
+                          : isCurrent || isPrev || isQuotaExceeded
+                          ? 'opacity-40 border-slate-200 bg-slate-100 cursor-not-allowed'
+                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 cursor-pointer'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <span className="font-bold text-xs text-slate-900">{player.name}</span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded">
+                              Active
+                            </span>
+                          )}
+                          {isPrev && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 bg-slate-200 text-slate-700 rounded">
+                              Last Over
+                            </span>
+                          )}
+                          {isQuotaExceeded && !isCurrent && !isPrev && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 bg-red-100 text-red-700 rounded">
+                              Max Overs
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                          {isQuotaExceeded && quotaCheck.reason
+                            ? quotaCheck.reason
+                            : player.bowlingStyle || player.role}
+                        </div>
                       </div>
-                      {isSelected && <CheckCircle2 className="w-4 h-4 text-amber-600" />}
-                    </div>
-                  </button>
-                );
-              })}
+
+                      <div className="text-right flex items-center space-x-2">
+                        <div className="text-xs font-mono font-bold text-slate-700">
+                          {oversFormatted} ov • {wickets}/{runs}
+                        </div>
+                        {isSelected && <CheckCircle2 className="w-4 h-4 text-amber-600" />}
+                      </div>
+                    </button>
+                  );
+                });
+              })()}
             </div>
 
             <div className="pt-3 flex items-center justify-end space-x-2.5 border-t border-slate-100">

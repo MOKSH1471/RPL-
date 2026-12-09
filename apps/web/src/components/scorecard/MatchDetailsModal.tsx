@@ -8,15 +8,28 @@ import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface MatchDetailsModalProps {
   match: CricketMatch | null;
+  initialView?: 'scorecard' | 'ball_by_ball';
   onClose: () => void;
 }
 
-export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onClose }) => {
+export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
+  match,
+  initialView = 'scorecard',
+  onClose,
+}) => {
   useEscapeKey(Boolean(match), onClose);
 
   const [selectedInningsNum, setSelectedInningsNum] = useState<1 | 2>(
     match?.currentInningsNumber || 1
   );
+  const [viewMode, setViewMode] = useState<'scorecard' | 'ball_by_ball'>(initialView);
+
+  useEffect(() => {
+    if (match) {
+      setSelectedInningsNum(match.currentInningsNumber || 1);
+      setViewMode(initialView);
+    }
+  }, [match?.id, match?.currentInningsNumber, initialView]);
   const [showBoundaryAnimation, setShowBoundaryAnimation] = useState(false);
   const [boundaryRuns, setBoundaryRuns] = useState<4 | 6>(6);
   const [boundaryAnimKey, setBoundaryAnimKey] = useState(0);
@@ -191,7 +204,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onC
             <div className="text-center py-10 text-slate-400 text-xs">
               Innings has not commenced yet.
             </div>
-          ) : (
+          ) : viewMode === 'scorecard' ? (
             <>
               {/* Live Crease & Current Over Strip (when live) */}
               {match.status === 'live' && selectedInningsNum === match.currentInningsNumber && (
@@ -465,43 +478,58 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onC
                 </div>
               </div>
             </>
+          ) : (
+            <div className="space-y-2">
+              {(!innings.balls || innings.balls.length === 0) ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  No deliveries recorded yet in this innings.
+                </div>
+              ) : (
+                innings.balls.map((ball) => {
+                  const badgeClass = ball.isWicket
+                    ? 'bg-rose-600 text-white'
+                    : ball.runsOffBat === 6
+                    ? 'bg-amber-500 text-slate-950'
+                    : ball.runsOffBat === 4
+                    ? 'bg-emerald-600 text-white'
+                    : ball.isExtra
+                    ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                    : 'bg-slate-100 text-slate-700';
+                  const badgeText = ball.isWicket
+                    ? 'W'
+                    : ball.isExtra
+                    ? `${ball.extraType?.toUpperCase()}`
+                    : `${ball.totalBallRuns}`;
+                  return (
+                    <div
+                      key={ball.id}
+                      className="flex items-start justify-between gap-3 p-2.5 rounded-xl border border-slate-200/80 bg-white text-xs"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="font-mono font-bold text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
+                          {ball.overNumber}.{ball.ballInOver}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">
+                            {ball.bowlerName} <span className="text-slate-400 font-normal">to</span> {ball.strikerName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{ball.commentary}</div>
+                        </div>
+                      </div>
+                      <span className={`font-mono font-black text-[11px] px-2 py-0.5 rounded-md shrink-0 ${badgeClass}`}>
+                        {badgeText}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
 
-        {/* ── Modal Footer with Integrated Test FX Controls ── */}
-        <div className="p-3 sm:p-4 bg-slate-50/90 border-t border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 text-xs text-slate-600 shrink-0">
-          {/* Strike Animation Test Controls (Permanently docked, zero overflow) */}
-          <div className="flex items-center space-x-1.5 flex-wrap">
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mr-0.5">
-              Test FX:
-            </span>
-            <button
-              type="button"
-              onClick={triggerWicketAnimation}
-              title="Test OUT strike animation"
-              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer active:scale-95"
-            >
-              <span>⚡ Out</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerBoundaryAnimation(4)}
-              title="Test 4s boundary animation"
-              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-colors cursor-pointer active:scale-95"
-            >
-              <span>⚡ 4</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerBoundaryAnimation(6)}
-              title="Test 6er strike animation"
-              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold transition-colors cursor-pointer active:scale-95"
-            >
-              <span>⚡ 6</span>
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-end space-x-3 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/70">
+        {/* ── Modal Footer ── */}
+        <div className="p-3 sm:p-4 bg-slate-50/90 border-t border-slate-200/80 flex items-center justify-end text-xs text-slate-600 shrink-0">
+          <div className="flex items-center justify-end space-x-3">
             <span className="truncate pr-2 text-[11px] text-slate-500 max-w-[200px] sm:max-w-xs">
               Toss: {match.tossWinnerId ? `${match.tossWinnerId === match.teamA.id ? match.teamA.shortName || match.teamA.name : match.teamB.shortName || match.teamB.name} elected to ${match.tossDecision}` : 'Yet to be conducted'}
             </span>

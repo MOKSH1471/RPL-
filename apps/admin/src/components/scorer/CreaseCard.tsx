@@ -7,6 +7,7 @@ interface CreaseCardProps {
   striker?: LiveBatsman;
   nonStriker?: LiveBatsman;
   activeBowler?: LiveBowler;
+  bowlerRole?: string;
   onRotateStrike: () => void;
   onOpenChangeBowlerModal: () => void;
   onOpenChangeBatsmanModal?: (target: 'striker' | 'nonStriker') => void;
@@ -16,6 +17,7 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
   striker,
   nonStriker,
   activeBowler,
+  bowlerRole,
   onRotateStrike,
   onOpenChangeBowlerModal,
   onOpenChangeBatsmanModal,
@@ -164,7 +166,7 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
               <div className="font-bold text-slate-900 text-sm">
                 {activeBowler?.name || 'Current Bowler'}
               </div>
-              <div className="text-[11px] text-slate-400 font-medium">Right-arm Fast</div>
+              <div className="text-[11px] text-slate-400 font-medium">{bowlerRole || 'Bowler'}</div>
             </div>
 
             <div className="text-right">

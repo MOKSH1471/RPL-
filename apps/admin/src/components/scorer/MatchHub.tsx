@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Trash2,
   FileText,
+  Edit3,
 } from 'lucide-react';
 import { CricketMatch } from '@/types/cricket';
 import { formatOvers } from '@/lib/cricketMockData';
@@ -27,6 +28,7 @@ interface MatchHubProps {
   onOpenScheduleWizard: () => void;
   onResetMatch: (matchId: string) => void;
   onDeleteMatch: (matchId: string) => void;
+  onEditMatch?: (match: CricketMatch) => void;
 }
 
 export const MatchHub: React.FC<MatchHubProps> = ({
@@ -37,6 +39,7 @@ export const MatchHub: React.FC<MatchHubProps> = ({
   onOpenScheduleWizard,
   onResetMatch,
   onDeleteMatch,
+  onEditMatch,
 }) => {
   const [matchToDelete, setMatchToDelete] = useState<CricketMatch | null>(null);
   const [leagueFilter, setLeagueFilter] = useState<'all' | 'main' | 'womens' | 'kaccha-pakka'>('all');
@@ -377,6 +380,21 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                           title="Reset Match Score to 0-0"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {/* Edit Match Schedule: Hidden for scorecard admins AND on completed matches */}
+                      {!isScorecardAdmin && match.status !== 'completed' && onEditMatch && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditMatch(match);
+                          }}
+                          className="p-2 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer border border-transparent hover:border-slate-200"
+                          title="Edit Match Details & Schedule"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
                         </button>
                       )}
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Gavel } from 'lucide-react';
 import { WheelItem } from './FortuneWheel';
@@ -22,6 +22,16 @@ export const TeamPodiumReveal: React.FC<TeamPodiumRevealProps> = ({
   const [countdown, setCountdown] = useState<number | null>(null);
 
   const available = items.filter((i) => !i.disabled);
+
+  useEffect(() => {
+    items.forEach((item) => {
+      if (item.logoUrl) {
+        const img = new Image();
+        img.referrerPolicy = 'no-referrer';
+        img.src = item.logoUrl;
+      }
+    });
+  }, [items]);
 
   const startReveal = () => {
     if (isSpinning || available.length === 0) return;
@@ -74,6 +84,7 @@ export const TeamPodiumReveal: React.FC<TeamPodiumRevealProps> = ({
             >
               {displayItem.logoUrl ? (
                 <img
+                  key={displayItem.id}
                   src={displayItem.logoUrl}
                   alt={displayItem.label}
                   referrerPolicy="no-referrer"

@@ -26,7 +26,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<TabType>('matches');
-  const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>('live');
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
   const [selectedLeague, setSelectedLeague] = useState<string>('all');
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
@@ -37,6 +37,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
     }
   });
   const [selectedMatch, setSelectedMatch] = useState<CricketMatch | null>(null);
+  const [selectedMatchView, setSelectedMatchView] = useState<'scorecard' | 'ball_by_ball'>('scorecard');
   const [selectedNonCricketMatch, setSelectedNonCricketMatch] = useState<CricketMatch | null>(null);
   const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
 
@@ -615,7 +616,10 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                     <MatchCard
                       key={match.id}
                       match={match}
-                      onSelect={(m) => setSelectedMatch(m)}
+                      onSelect={(m, view = 'scorecard') => {
+                        setSelectedMatchView(view);
+                        setSelectedMatch(m);
+                      }}
                     />
                   ) : (
                     <div
@@ -737,6 +741,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
       {/* ── Comprehensive Scorecard Detail Modal ── */}
       <MatchDetailsModal
         match={selectedMatch}
+        initialView={selectedMatchView}
         onClose={() => setSelectedMatch(null)}
       />
 

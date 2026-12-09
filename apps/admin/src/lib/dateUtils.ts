@@ -125,3 +125,20 @@ export function calculateAge(dobString?: string | null): number | null {
   }
   return age >= 0 ? age : null;
 }
+
+export const RPL_TOURNAMENT_DATES = [
+  { value: '2026-12-25', label: '25 Dec 2026' },
+  { value: '2026-12-26', label: '26 Dec 2026' },
+  { value: '2026-12-27', label: '27 Dec 2026' },
+] as const;
+
+const ALLOWED_DATE_SET = new Set<string>(RPL_TOURNAMENT_DATES.map((d) => d.value));
+
+/**
+ * Validates that a date or date-time string falls strictly on Dec 25, 26, or 27, 2026.
+ */
+export function isAllowedTournamentDate(dateTimeStr?: string | null): boolean {
+  if (!dateTimeStr || typeof dateTimeStr !== 'string') return false;
+  const datePart = dateTimeStr.trim().slice(0, 10);
+  return ALLOWED_DATE_SET.has(datePart);
+}
