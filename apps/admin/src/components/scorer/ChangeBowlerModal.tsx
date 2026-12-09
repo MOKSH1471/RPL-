@@ -31,7 +31,7 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<string>('');
 
-  useEscapeKey(isOpen, onClose);
+  useEscapeKey(isOpen && !isOverEndPrompt, onClose);
 
   if (!isOpen) return null;
 
@@ -40,7 +40,12 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
       alert('Please select a bowler!');
       return;
     }
+    if (selectedId === currentBowlerId || (isOverEndPrompt && selectedId === previousBowlerId)) {
+      alert('Same bowler cannot bowl two consecutive overs!');
+      return;
+    }
     onSelectBowler(selectedId);
+    setSelectedId('');
   };
 
   return (

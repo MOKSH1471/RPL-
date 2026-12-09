@@ -96,7 +96,12 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                   {innings.batsmen.map((batsman) => {
                     const isAtCrease = batsman.playerId === innings.activeStrikerId || batsman.playerId === innings.activeNonStrikerId;
                     const hasBatted = batsman.balls > 0 || batsman.runs > 0 || isAtCrease || batsman.isOut;
-                    const statusText = batsman.isOut ? batsman.dismissalText || 'out' : hasBatted ? 'not out' : 'Did not bat';
+                    const statusText =
+                      batsman.isOut || batsman.isRetiredAt36
+                        ? batsman.dismissalText || (batsman.isRetiredAt36 ? 'Retired (36+)' : 'out')
+                        : hasBatted
+                        ? 'not out'
+                        : 'Did not bat';
                     return (
                     <tr key={batsman.playerId} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-2.5 px-3 sm:px-4">
@@ -130,7 +135,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                   {/* Extras Row */}
                   <tr className="bg-slate-50/70 font-semibold text-xs text-slate-700">
                     <td colSpan={2} className="py-2 px-3 sm:px-4">
-                      Extras (wd {innings.extras.wides}, nb {innings.extras.noballs}, b {innings.extras.byes}, lb {innings.extras.legbyes})
+                      Extras (wd {innings.extras.wides}, nb {innings.extras.noballs}, b {innings.extras.byes}, lb {innings.extras.legbyes}, bonus {innings.extras.bonus || 0})
                     </td>
                     <td className="py-2 px-2 text-right font-mono font-bold">
                       {innings.extras.total}

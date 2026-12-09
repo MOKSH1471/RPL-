@@ -309,15 +309,15 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       ) {
         return prev;
       }
-      const updatedBatsmen = inn.batsmen.map((b) => {
-        if (b.isOut) return b;
-        return { ...b, isStriker: !b.isStriker };
+      const prevStriker = inn.activeStrikerId;
+      const prevNonStriker = inn.activeNonStrikerId;
+      inn.activeStrikerId = prevNonStriker;
+      inn.activeNonStrikerId = prevStriker;
+      inn.batsmen = inn.batsmen.map((b) => {
+        if (b.playerId === prevNonStriker) return { ...b, isStriker: true };
+        if (b.playerId === prevStriker) return { ...b, isStriker: false };
+        return b;
       });
-      inn.batsmen = updatedBatsmen;
-      const newStriker = updatedBatsmen.find((b) => b.isStriker);
-      const newNonStriker = updatedBatsmen.find((b) => !b.isStriker && !b.isOut);
-      if (newStriker) inn.activeStrikerId = newStriker.playerId;
-      if (newNonStriker) inn.activeNonStrikerId = newNonStriker.playerId;
 
       return {
         ...prev,
@@ -347,6 +347,14 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       }
 
       let updatedBatsmen = [...inn.batsmen];
+      const outgoingId = target === 'striker' ? inn.activeStrikerId : inn.activeNonStrikerId;
+      if (outgoingId && outgoingId !== playerId) {
+        updatedBatsmen = updatedBatsmen.map((b) =>
+          b.playerId === outgoingId && !b.isOut && !b.isRetiredAt36
+            ? { ...b, isRetiredAt36: true, isStriker: false, dismissalText: 'Retired Hurt' }
+            : b
+        );
+      }
       const existingIdx = updatedBatsmen.findIndex((b) => b.playerId === playerId);
 
       if (target === 'striker') {
@@ -422,6 +430,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     dismissedPlayerName,
     fielderName,
     newBatsmanId,
+    isBatTouch = false,
+    batTouchRanRuns = 0,
   }: {
     runsOffBat?: number;
     isExtra?: boolean;
@@ -434,6 +444,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     dismissedPlayerName?: string;
     fielderName?: string;
     newBatsmanId?: string;
+    isBatTouch?: boolean;
+    batTouchRanRuns?: number;
   }) => {
     setMatch((prev) => {
       const innKey = prev.currentInningsNumber === 1 ? 'innings1' : 'innings2';
@@ -441,7 +453,22 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
       const currentOverNumber = Math.floor(inn.legalBallsBowled / 6);
       const ballInCurrentOver = inn.currentOverBalls.length + 1;
-      const totalBallRuns = runsOffBat + extraRuns;
+      const overType = inn.specialOvers?.[currentOverNumber] || 'normal';
+      const strikerPlayer = battingTeam.players.find((p) => p.id === inn.activeStrikerId);
+      const isFemaleStriker = (strikerPlayer?.gender || '').toLowerCase() === 'female';
+      const bowlerPlayer = bowlingTeam.players.find((p) => p.id === inn.activeBowlerId);
+      const isFemaleBowler = (bowlerPlayer?.gender || '').toLowerCase() === 'female';
+      const isMaleToFemale = !isFemaleBowler && isFemaleStriker;
+      const runMultiplier = isBatTouch
+        ? 1
+        : overType === 'super' || isMaleToFemale
+        ? 2
+        : overType === 'female' && !isFemaleStriker
+        ? 0.5
+        : 1;
+      const effectiveRunsOffBat = runsOffBat * runMultiplier;
+      const effectiveExtraRuns = extraRuns * runMultiplier;
+      const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns;
 
       // Factual delivery log description
       let logText = '';
@@ -457,6 +484,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         logText = `Bye (+${extraRuns} runs)`;
       } else if (extraType === 'legbye') {
         logText = `Leg bye (+${extraRuns} runs)`;
+      } else if (isBatTouch) {
+        logText = batTouchRanRuns > 0 ? `Bat touch + ${batTouchRanRuns} (${1 + batTouchRanRuns} runs)` : `Bat touch (+1 run)`;
       } else if (runsOffBat === 4) {
         logText = `FOUR runs`;
       } else if (runsOffBat === 6) {
@@ -496,31 +525,59 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
       // 1. Update Innings Totals
       inn.totalRuns += totalBallRuns;
-      if (isWicket) inn.totalWickets += 1;
+      if (isWicket && wicketType !== 'retired_hurt') {
+        inn.totalWickets += 1;
+        if (overType === 'female' || overType === 'super') {
+          const outPlayer = battingTeam.players.find((p) => p.id === (dismissedPlayerId || inn.activeStrikerId));
+          const isOutWoman = (outPlayer?.gender || '').toLowerCase() === 'female';
+          const wicketPenalty = calculateSpecialOverAdjustment({
+            overType,
+            runsScored: 0,
+            menWickets: isOutWoman ? 0 : 1,
+            womanWickets: isOutWoman ? 1 : 0,
+          });
+          if (wicketPenalty !== 0) {
+            inn.totalRuns = Math.max(0, inn.totalRuns + wicketPenalty);
+            ballEvent.specialOverAdjustment = wicketPenalty;
+            ballEvent.commentary += ` [${overType === 'female' ? 'FEMALE' : 'SUPER'} OVER WKT: ${wicketPenalty}]`;
+          }
+        }
+      }
       if (isLegalDelivery) inn.legalBallsBowled += 1;
 
       // Extras Breakdown
-      if (extraType === 'wide') inn.extras.wides += extraRuns;
-      if (extraType === 'noball') inn.extras.noballs += extraRuns;
-      if (extraType === 'bye') inn.extras.byes += extraRuns;
-      if (extraType === 'legbye') inn.extras.legbyes += extraRuns;
-      inn.extras.total += extraRuns;
+      inn.extras = { ...inn.extras };
+      const hasBonusDoubling = !isBatTouch && (overType === 'super' || isMaleToFemale);
+      const superOverBatBonus = hasBonusDoubling ? runsOffBat : 0;
+      if (extraType === 'wide') inn.extras.wides += effectiveExtraRuns;
+      if (extraType === 'noball') inn.extras.noballs += effectiveExtraRuns;
+      if (extraType === 'bye') inn.extras.byes += effectiveExtraRuns;
+      if (extraType === 'legbye') inn.extras.legbyes += effectiveExtraRuns;
+      if (superOverBatBonus > 0) inn.extras.bonus = (inn.extras.bonus || 0) + superOverBatBonus;
+      inn.extras.total += effectiveExtraRuns + superOverBatBonus;
 
       // 2. Update Active Striker Batsman
       const updatedBatsmen = [...inn.batsmen];
       const strikerIdx = updatedBatsmen.findIndex((b) => b.playerId === inn.activeStrikerId);
       if (strikerIdx !== -1) {
         const b = { ...updatedBatsmen[strikerIdx] };
-        b.runs += runsOffBat;
+        b.runs += hasBonusDoubling ? runsOffBat : effectiveRunsOffBat;
         if (extraType !== 'wide') b.balls += 1;
         if (runsOffBat === 4) b.fours += 1;
         if (runsOffBat === 6) b.sixes += 1;
         b.strikeRate = b.balls > 0 ? (b.runs / b.balls) * 100 : 0;
 
         if (isWicket && dismissedPlayerId === b.playerId) {
-          b.isOut = true;
-          b.isStriker = false;
-          b.dismissalText = `${wicketType}${fielderName ? ` c ${fielderName}` : ''} b ${activeBowler?.name || ''}`;
+          if (wicketType === 'retired_hurt') {
+            b.isOut = false;
+            b.isRetiredAt36 = true;
+            b.isStriker = false;
+            b.dismissalText = 'Retired Hurt';
+          } else {
+            b.isOut = true;
+            b.isStriker = false;
+            b.dismissalText = `${wicketType}${fielderName ? ` c ${fielderName}` : ''} b ${activeBowler?.name || ''}`;
+          }
         } else if (!b.isOut && !b.isRetiredAt36 && !b.hasRetiredAt36Once) {
           const playerObj = battingTeam.players.find((p) => p.id === b.playerId);
           const isWoman = (playerObj?.gender || '').toLowerCase() === 'female';
@@ -565,20 +622,32 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       if (isWicket && newBatsmanId) {
         const incomingPlayer = battingTeam.players.find((p) => p.id === newBatsmanId);
         if (incomingPlayer) {
-          const newLiveBatsman: LiveBatsman = {
-            playerId: incomingPlayer.id,
-            name: incomingPlayer.name,
-            runs: 0,
-            balls: 0,
-            fours: 0,
-            sixes: 0,
-            strikeRate: 0,
-            isStriker: dismissedPlayerId === inn.activeStrikerId,
-            isOut: false,
-          };
-          updatedBatsmen.push(newLiveBatsman);
+          const isIncomingStriker = dismissedPlayerId === inn.activeStrikerId;
+          const existingIncomingIdx = updatedBatsmen.findIndex((b) => b.playerId === incomingPlayer.id);
+          if (existingIncomingIdx !== -1) {
+            updatedBatsmen[existingIncomingIdx] = {
+              ...updatedBatsmen[existingIncomingIdx],
+              isStriker: isIncomingStriker,
+              isOut: false,
+              isRetiredAt36: false,
+              dismissalText: undefined,
+            };
+          } else {
+            const newLiveBatsman: LiveBatsman = {
+              playerId: incomingPlayer.id,
+              name: incomingPlayer.name,
+              runs: 0,
+              balls: 0,
+              fours: 0,
+              sixes: 0,
+              strikeRate: 0,
+              isStriker: isIncomingStriker,
+              isOut: false,
+            };
+            updatedBatsmen.push(newLiveBatsman);
+          }
 
-          if (dismissedPlayerId === inn.activeStrikerId) {
+          if (isIncomingStriker) {
             inn.activeStrikerId = incomingPlayer.id;
           } else {
             inn.activeNonStrikerId = incomingPlayer.id;
@@ -587,13 +656,16 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       }
 
       // Record Fall of Wickets for EVERY wicket (1st through 10th All-Out)
-      if (isWicket) {
-        inn.fallOfWickets.push({
-          wicketNumber: inn.totalWickets,
-          score: inn.totalRuns,
-          overDisplay: formatOvers(inn.legalBallsBowled),
-          playerOutName: dismissedPlayerName || striker?.name || 'Batsman',
-        });
+      if (isWicket && wicketType !== 'retired_hurt') {
+        inn.fallOfWickets = [
+          ...(inn.fallOfWickets || []),
+          {
+            wicketNumber: inn.totalWickets,
+            score: inn.totalRuns,
+            overDisplay: formatOvers(inn.legalBallsBowled),
+            playerOutName: dismissedPlayerName || striker?.name || 'Batsman',
+          },
+        ];
 
         // Clear crease if all 10 wickets are down
         if (inn.totalWickets >= 10) {
@@ -615,9 +687,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       if (bowlerIdx !== -1) {
         const b = { ...updatedBowlers[bowlerIdx] };
         if (isLegalDelivery) b.legalBalls += 1;
-        const bowlerRuns = runsOffBat + (['wide', 'noball'].includes(extraType) ? extraRuns : 0);
+        const bowlerRuns = effectiveRunsOffBat + (['wide', 'noball'].includes(extraType) ? effectiveExtraRuns : 0);
         b.runsConceded += bowlerRuns;
-        if (isWicket && wicketType !== 'run_out') b.wickets += 1;
+        if (isWicket && wicketType !== 'run_out' && wicketType !== 'retired_hurt') b.wickets += 1;
         if (extraType === 'wide') b.wides += 1;
         if (extraType === 'noball') b.noballs += 1;
         b.economy = b.legalBalls > 0 ? (b.runsConceded / b.legalBalls) * 6 : 0;
@@ -632,15 +704,19 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       // 5. Strike Rotation logic on Odd Runs (including Run-Out with odd runs)
       const runsToRotate = runsOffBat + (['bye', 'legbye'].includes(extraType) ? extraRuns : 0);
       const shouldRotateOnWicket = isWicket && wicketType === 'run_out' && runsToRotate % 2 !== 0;
-      if ((runsToRotate % 2 !== 0 && !isWicket) || shouldRotateOnWicket) {
+      const shouldRotate = isBatTouch
+        ? batTouchRanRuns % 2 !== 0
+        : (runsToRotate % 2 !== 0 && !isWicket) || shouldRotateOnWicket;
+      if (shouldRotate) {
+        const prevStriker = inn.activeStrikerId;
+        const prevNonStriker = inn.activeNonStrikerId;
+        inn.activeStrikerId = prevNonStriker;
+        inn.activeNonStrikerId = prevStriker;
         inn.batsmen = inn.batsmen.map((b) => {
-          if (b.isOut) return b;
-          return { ...b, isStriker: !b.isStriker };
+          if (b.playerId === prevNonStriker) return { ...b, isStriker: true };
+          if (b.playerId === prevStriker) return { ...b, isStriker: false };
+          return b;
         });
-        const currentS = inn.batsmen.find((b) => b.isStriker);
-        const currentNS = inn.batsmen.find((b) => !b.isStriker && !b.isOut);
-        if (currentS) inn.activeStrikerId = currentS.playerId;
-        if (currentNS) inn.activeNonStrikerId = currentNS.playerId;
       }
 
       // 6. Check Over Completion (6 legal balls)
@@ -653,49 +729,24 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
           inn.bowlers[bowlerIdx].maidens += 1;
         }
         // Swap strike at end of over
+        const endPrevStriker = inn.activeStrikerId;
+        const endPrevNonStriker = inn.activeNonStrikerId;
+        inn.activeStrikerId = endPrevNonStriker;
+        inn.activeNonStrikerId = endPrevStriker;
         inn.batsmen = inn.batsmen.map((b) => {
-          if (b.isOut) return b;
-          return { ...b, isStriker: !b.isStriker };
+          if (b.playerId === endPrevNonStriker) return { ...b, isStriker: true };
+          if (b.playerId === endPrevStriker) return { ...b, isStriker: false };
+          return b;
         });
-        const endS = inn.batsmen.find((b) => b.isStriker);
-        const endNS = inn.batsmen.find((b) => !b.isStriker && !b.isOut);
-        if (endS) inn.activeStrikerId = endS.playerId;
-        if (endNS) inn.activeNonStrikerId = endNS.playerId;
-
-        // Apply Season 9 Special Over (Female Over / Super Over) adjustment at over completion
-        const overType = inn.specialOvers?.[currentOverNumber] || 'normal';
-        if (overType === 'female' || overType === 'super') {
-          const overBalls = inn.balls.filter((b) => b.overNumber === currentOverNumber);
-          const runsScored = overBalls.reduce((sum, b) => sum + b.totalBallRuns, 0);
-          let menWickets = 0;
-          let womanWickets = 0;
-          overBalls.forEach((b) => {
-            if (!b.isWicket) return;
-            const outId = b.dismissedPlayerId || b.strikerId;
-            const outPlayer = battingTeam.players.find((p) => p.id === outId);
-            if ((outPlayer?.gender || '').toLowerCase() === 'female') {
-              womanWickets += 1;
-            } else {
-              menWickets += 1;
-            }
-          });
-          const adj = calculateSpecialOverAdjustment({
-            overType,
-            runsScored,
-            menWickets,
-            womanWickets,
-          });
-          inn.totalRuns = Math.max(0, inn.totalRuns + adj);
-          ballEvent.specialOverAdjustment = adj;
-          ballEvent.commentary += ` [${overType === 'female' ? 'FEMALE' : 'SUPER'} OVER ADJ: ${adj >= 0 ? '+' : ''}${adj}]`;
-        }
 
         // Reset current over ball indicators
         inn.currentOverBalls = [];
 
-        // Prompt bowler selection
-        setIsOverEndPrompt(true);
-        setIsChangeBowlerOpen(true);
+        // Prompt bowler selection only if overs remain in the innings
+        if (inn.legalBallsBowled < prev.oversPerSide * 6 && !inn.isCompleted) {
+          setIsOverEndPrompt(true);
+          setIsChangeBowlerOpen(true);
+        }
       }
 
       // 7. Check 2nd Innings Target Completion & Match End
@@ -765,6 +816,23 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       const [lastBall, ...remainingBalls] = inn.balls;
       if (!lastBall) return prev;
 
+      const undoOverType = inn.specialOvers?.[lastBall.overNumber] || 'normal';
+      const undoStrikerPlayer = battingTeam.players.find((p) => p.id === lastBall.strikerId);
+      const isUndoFemaleStriker = (undoStrikerPlayer?.gender || '').toLowerCase() === 'female';
+      const undoBowlerPlayer = bowlingTeam.players.find((p) => p.id === lastBall.bowlerId);
+      const isUndoFemaleBowler = (undoBowlerPlayer?.gender || '').toLowerCase() === 'female';
+      const isUndoMaleToFemale = !isUndoFemaleBowler && isUndoFemaleStriker;
+      const isUndoBatTouch = lastBall.commentary?.includes('Bat touch');
+      const undoMultiplier = isUndoBatTouch
+        ? 1
+        : undoOverType === 'super' || isUndoMaleToFemale
+        ? 2
+        : undoOverType === 'female' && !isUndoFemaleStriker
+        ? 0.5
+        : 1;
+      const effectiveUndoRunsOffBat = lastBall.runsOffBat * undoMultiplier;
+      const effectiveUndoExtraRuns = lastBall.extraRuns * undoMultiplier;
+
       // 1. Revert Innings Totals
       inn.totalRuns = Math.max(0, inn.totalRuns - lastBall.totalBallRuns - (lastBall.specialOverAdjustment || 0));
       if (lastBall.isWicket) inn.totalWickets = Math.max(0, inn.totalWickets - 1);
@@ -772,13 +840,17 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       inn.isCompleted = false;
 
       // 2. Revert Extras
+      inn.extras = { ...inn.extras };
+      const undoHasBonusDoubling = !isUndoBatTouch && (undoOverType === 'super' || isUndoMaleToFemale);
+      const undoSuperOverBatBonus = undoHasBonusDoubling ? lastBall.runsOffBat : 0;
       if (lastBall.isExtra) {
-        if (lastBall.extraType === 'wide') inn.extras.wides = Math.max(0, inn.extras.wides - lastBall.extraRuns);
-        if (lastBall.extraType === 'noball') inn.extras.noballs = Math.max(0, inn.extras.noballs - lastBall.extraRuns);
-        if (lastBall.extraType === 'bye') inn.extras.byes = Math.max(0, inn.extras.byes - lastBall.extraRuns);
-        if (lastBall.extraType === 'legbye') inn.extras.legbyes = Math.max(0, inn.extras.legbyes - lastBall.extraRuns);
-        inn.extras.total = Math.max(0, inn.extras.total - lastBall.extraRuns);
+        if (lastBall.extraType === 'wide') inn.extras.wides = Math.max(0, inn.extras.wides - effectiveUndoExtraRuns);
+        if (lastBall.extraType === 'noball') inn.extras.noballs = Math.max(0, inn.extras.noballs - effectiveUndoExtraRuns);
+        if (lastBall.extraType === 'bye') inn.extras.byes = Math.max(0, inn.extras.byes - effectiveUndoExtraRuns);
+        if (lastBall.extraType === 'legbye') inn.extras.legbyes = Math.max(0, inn.extras.legbyes - effectiveUndoExtraRuns);
       }
+      if (undoSuperOverBatBonus > 0) inn.extras.bonus = Math.max(0, (inn.extras.bonus || 0) - undoSuperOverBatBonus);
+      inn.extras.total = Math.max(0, inn.extras.total - effectiveUndoExtraRuns - undoSuperOverBatBonus);
 
       // 3. Pop Fall of Wickets milestone if this ball caused a wicket
       if (lastBall.isWicket && inn.fallOfWickets && inn.fallOfWickets.length > 0) {
@@ -803,7 +875,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       const strikerIdx = updatedBatsmen.findIndex((b) => b.playerId === lastBall.strikerId);
       if (strikerIdx !== -1) {
         const b = { ...updatedBatsmen[strikerIdx] };
-        b.runs = Math.max(0, b.runs - lastBall.runsOffBat);
+        b.runs = Math.max(0, b.runs - (undoHasBonusDoubling ? lastBall.runsOffBat : effectiveUndoRunsOffBat));
         if (lastBall.extraType !== 'wide') b.balls = Math.max(0, b.balls - 1);
         if (lastBall.runsOffBat === 4) b.fours = Math.max(0, b.fours - 1);
         if (lastBall.runsOffBat === 6) b.sixes = Math.max(0, b.sixes - 1);
@@ -855,8 +927,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         const b = { ...updatedBowlers[bowlerIdx] };
         if (lastBall.isLegalDelivery) b.legalBalls = Math.max(0, b.legalBalls - 1);
         const bowlerRuns =
-          lastBall.runsOffBat +
-          (['wide', 'noball'].includes(lastBall.extraType) ? lastBall.extraRuns : 0);
+          effectiveUndoRunsOffBat +
+          (['wide', 'noball'].includes(lastBall.extraType) ? effectiveUndoExtraRuns : 0);
         b.runsConceded = Math.max(0, b.runsConceded - bowlerRuns);
         if (lastBall.isWicket && lastBall.wicketType !== 'run_out') {
           b.wickets = Math.max(0, b.wickets - 1);
@@ -1396,6 +1468,10 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               striker={striker}
               nonStriker={nonStriker}
               activeBowler={activeBowler}
+              bowlerRole={(() => {
+                const p = bowlingTeam.players.find((pl) => pl.id === activeBowler?.playerId);
+                return p?.bowlingStyle || p?.role;
+              })()}
               onRotateStrike={handleRotateStrike}
               onOpenChangeBowlerModal={() => {
                 setIsOverEndPrompt(false);
@@ -1559,6 +1635,18 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                   currentInnings.legalBallsBowled >= match.oversPerSide * 6 ||
                   currentInnings.totalWickets >= 10
                 }
+                isMaleToFemale={
+                  (bowlingTeam.players.find((p) => p.id === currentInnings.activeBowlerId)?.gender || '').toLowerCase() !== 'female' &&
+                  (battingTeam.players.find((p) => p.id === currentInnings.activeStrikerId)?.gender || '').toLowerCase() === 'female'
+                }
+                onBatTouch={(ranRuns = 0) =>
+                  recordBallDelivery({
+                    runsOffBat: 1 + ranRuns,
+                    isLegalDelivery: true,
+                    isBatTouch: true,
+                    batTouchRanRuns: ranRuns,
+                  })
+                }
                 onScoreRun={(runs) =>
                   recordBallDelivery({ runsOffBat: runs, isLegalDelivery: true })
                 }
@@ -1652,6 +1740,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       <ChangeBowlerModal
         isOpen={isChangeBowlerOpen}
         onClose={() => {
+          if (isOverEndPrompt) return;
           setIsChangeBowlerOpen(false);
           setIsOverEndPrompt(false);
         }}
@@ -1669,6 +1758,24 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             const innKey = prev.currentInningsNumber === 1 ? 'innings1' : 'innings2';
             const inn = { ...prev[innKey]! };
             inn.activeBowlerId = bowlerId;
+
+            const selectedPlayer = bowlingTeam.players.find((p) => p.id === bowlerId);
+            const isFemaleBowler = (selectedPlayer?.gender || '').toLowerCase() === 'female';
+            const currentOverIdx = Math.floor(inn.legalBallsBowled / 6);
+            const femaleAlreadyUsed = Object.values(inn.specialOvers || {}).includes('female');
+            const superAlreadyUsed = Object.values(inn.specialOvers || {}).includes('super');
+            const isLastOver = currentOverIdx === (prev.oversPerSide || 6) - 1;
+            if (isFemaleBowler && inn.currentOverBalls.length === 0 && !femaleAlreadyUsed) {
+              inn.specialOvers = {
+                ...(inn.specialOvers || {}),
+                [currentOverIdx]: 'female',
+              };
+            } else if (isLastOver && inn.currentOverBalls.length === 0 && !superAlreadyUsed && !inn.specialOvers?.[currentOverIdx]) {
+              inn.specialOvers = {
+                ...(inn.specialOvers || {}),
+                [currentOverIdx]: 'super',
+              };
+            }
 
             if (!inn.bowlers.some((b) => b.playerId === bowlerId)) {
               const bowlerPlayer = bowlingTeam.players.find((p) => p.id === bowlerId);

@@ -24,9 +24,9 @@ const WICKET_TYPES: { id: WicketType; label: string; desc: string }[] = [
   { id: 'bowled', label: 'Bowled', desc: 'Clean bowled' },
   { id: 'caught', label: 'Caught', desc: 'Fielder or keeper catch' },
   { id: 'run_out', label: 'Run Out', desc: 'Stumps broken' },
-  { id: 'lbw', label: 'LBW', desc: 'Leg before wicket' },
   { id: 'stumped', label: 'Stumped', desc: 'By wicketkeeper' },
   { id: 'hit_wicket', label: 'Hit Wicket', desc: 'Hit own stumps' },
+  { id: 'retired_hurt', label: 'Retired Hurt', desc: 'Injury / retired early (no wicket)' },
 ];
 
 export const WicketModal: React.FC<WicketModalProps> = ({

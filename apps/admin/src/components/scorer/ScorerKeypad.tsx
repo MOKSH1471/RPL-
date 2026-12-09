@@ -9,6 +9,8 @@ interface ScorerKeypadProps {
   onRotateStrike: () => void;
   canUndo: boolean;
   disabled?: boolean;
+  isMaleToFemale?: boolean;
+  onBatTouch?: (ranRuns?: number) => void;
 }
 
 export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
@@ -19,13 +21,45 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
   onRotateStrike,
   canUndo,
   disabled = false,
+  isMaleToFemale = false,
+  onBatTouch,
 }) => {
-  const [activeExtraModal, setActiveExtraModal] = useState<'none' | 'wide' | 'noball' | 'bye' | 'legbye'>('none');
+  const [activeExtraModal, setActiveExtraModal] = useState<'none' | 'wide' | 'noball' | 'bye' | 'legbye' | 'battouch'>('none');
   return (
     <div className={`bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-2xs space-y-3 ${disabled ? "opacity-40 pointer-events-none select-none" : ""}`}>
       {disabled && (
         <div className="text-center py-2 text-rose-600 font-extrabold text-xs tracking-wide bg-rose-50 border border-rose-200 rounded-xl">
           Innings Concluded (All Overs Bowled or All Out). Switch innings or finish match above.
+        </div>
+      )}
+      {isMaleToFemale && onBatTouch && !disabled && (
+        <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-pink-50 border border-pink-200">
+          <span className="text-[11px] font-bold text-pink-900">
+            Male → Female: Runs are ×2 • Bat touch = +1 run
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveExtraModal(activeExtraModal === 'battouch' ? 'none' : 'battouch')}
+            className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs cursor-pointer transition-colors"
+          >
+            Bat Touch (+1)
+          </button>
+        </div>
+      )}
+      {activeExtraModal === 'battouch' && onBatTouch && (
+        <div className="p-2.5 bg-pink-50 border border-pink-200 rounded-xl space-y-1.5 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between text-[11px] font-bold text-pink-950">
+            <span>Bat Touch — Select runs:</span>
+            <button type="button" onClick={() => setActiveExtraModal('none')} className="text-pink-600 hover:text-pink-900 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-bold text-xs">
+            <button type="button" onClick={() => { onBatTouch(0); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">Bat Touch (1)</button>
+            <button type="button" onClick={() => { onBatTouch(1); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+1 Run (2)</button>
+            <button type="button" onClick={() => { onBatTouch(2); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+2 Runs (3)</button>
+            <button type="button" onClick={() => { onBatTouch(3); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+3 Runs (4)</button>
+            <button type="button" onClick={() => { onBatTouch(5); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+5 Runs (6)</button>
+            <button type="button" onClick={() => { onBatTouch(6); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+6 Runs (7)</button>
+          </div>
         </div>
       )}
       {/* ── Row 1: Standard Runs (Primary Keypad) ── */}
@@ -158,7 +192,8 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
           </div>
         </div>
       )}
-
+
+
       {/* ── Row 2: Extras & Match Actions ── */}
       <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
         {/* Wide */}
@@ -221,11 +256,10 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
           type="button"
           onClick={onUndoLastBall}
           disabled={!canUndo}
-          className={`py-2.5 rounded-xl font-bold text-xs flex flex-col items-center justify-center transition-colors border ${
-            canUndo
+          className={`py-2.5 rounded-xl font-bold text-xs flex flex-col items-center justify-center transition-colors border ${canUndo
               ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300 cursor-pointer active:scale-95'
               : 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
-          }`}
+            }`}
         >
           <RotateCcw className="w-4 h-4 mb-0.5" />
           <span className="text-[10px]">Undo</span>

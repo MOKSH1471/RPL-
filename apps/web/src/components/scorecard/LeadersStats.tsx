@@ -63,7 +63,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
 
           const dis = String(b.dismissalText || '').trim();
           if (dis) {
-            const cMatch = dis.match(/^(?:c|st)\s+(.+?)\s+b\s+/i);
+            const cMatch = dis.match(/(?:^|\s)(?:c|st)\s+(.+?)\s+b\s+/i);
             const roMatch = dis.match(/^run\s*out\s*\(([^)]+)\)/i);
             const fielder = (cMatch?.[1] || roMatch?.[1] || '').trim();
             if (fielder && !/^sub$/i.test(fielder)) {
