@@ -16,6 +16,7 @@ import { FAQPage } from '@/components/pages/FAQPage';
 import { RulesPage } from '@/components/pages/RulesPage';
 import { SchedulePage } from '@/components/pages/SchedulePage';
 import { SquadsPage } from '@/components/pages/SquadsPage';
+import { AuctionSquadPage } from '@/components/pages/AuctionSquadPage';
 import { FortuneWheelPage } from '@/components/pages/FortuneWheelPage';
 import { FeedbackPage } from '@/components/pages/FeedbackPage';
 import { AuctionFeedbackPage } from '@/components/pages/AuctionFeedbackPage';
@@ -29,7 +30,7 @@ import { LeagueType } from '@/types';
 import { warmUpBackend } from '@/lib/api';
 
 export function App() {
-  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
+  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'auction-squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
   const [selectedLeague, setSelectedLeague] = useState<LeagueType>('cricket');
   const [showIntro, setShowIntro] = useState(true);
   const [isCheckStatusOpen, setIsCheckStatusOpen] = useState(false);
@@ -124,6 +125,9 @@ export function App() {
         setCurrentPage('team-wheel');
       } else if (path === '/selected-womens' || hash === '#/selected-womens' || hash === '#selected-womens') {
         setCurrentPage('selected-womens');
+      } else if (path === '/auction-squad' || hash === '#/auction-squad' || hash === '#auction-squad') {
+        setCurrentPage('auction-squad');
+        setShowIntro(false);
       } else if (
         path === '/squad' ||
         path.startsWith('/squad') ||
@@ -291,6 +295,10 @@ export function App() {
 
   if (currentPage === 'selected-womens') {
     return <FortuneWheelPage mode="woman" onBackToHome={handleBackToHome} />;
+  }
+
+  if (currentPage === 'auction-squad') {
+    return <AuctionSquadPage onBackToHome={handleBackToHome} />;
   }
 
   if (currentPage === 'squad') {
