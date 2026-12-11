@@ -71,48 +71,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -248,48 +311,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -412,48 +538,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -661,48 +850,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -796,6 +1048,12 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
 
             {/* Circular Squad Stage */}
             <div className="relative bg-black/25 backdrop-blur-md rounded-3xl border border-white/20 shadow-2xl p-4 sm:p-6">
+              {/* Top-Right RPL Logo */}
+              <img
+                src="/rpl-logo-top-right.png"
+                alt="RPL Season 9"
+                className="hidden sm:block absolute top-3 right-4 h-24 lg:h-28 w-auto object-contain pointer-events-none z-20 drop-shadow-md"
+              />
               {(() => {
                 const orderedPlayers = [
                   ...(captain ? [{ player: captain, tag: 'CAPTAIN', cls: 'bg-amber-400 text-slate-950' }] : []),
@@ -844,48 +1102,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -974,14 +1295,25 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
                         <h1 className="mt-3 text-3xl font-black text-white tracking-tight drop-shadow">
                           {currentTeam.name}
                         </h1>
-                        <p className="text-xs sm:text-sm text-white/85 font-medium mt-0.5 max-w-[300px] truncate">
-                          Owner:{' '}
-                          <span className="font-bold text-white">
-                            {[(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+                        <div className="text-xs sm:text-sm text-white/85 font-medium mt-1 leading-snug">
+                          {(() => {
+                            const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
                               .filter(Boolean)
-                              .join(' & ') || 'TBA'}
-                          </span>
-                        </p>
+                              .map((n: string) => formatCompactName(n));
+                            if (ownersList.length === 0) {
+                              return <div>Owner: <span className="font-bold text-white">TBA</span></div>;
+                            }
+                            if (ownersList.length === 1) {
+                              return <div>Owner: <span className="font-bold text-white">{ownersList[0]}</span></div>;
+                            }
+                            return (
+                              <>
+                                <div>Owner: <span className="font-bold text-white">{ownersList[0]} &amp;</span></div>
+                                <div className="font-bold text-white">{ownersList[1]}</div>
+                              </>
+                            );
+                          })()}
+                        </div>
                         <div className="mt-2 inline-flex items-center gap-3 px-3 py-1 rounded-full bg-black/35 border border-white/15 text-[11px] font-bold">
                           <span>{(currentTeam.players || []).length}/9 Players</span>
                           <span className="text-emerald-300">Left: {left.toLocaleString('en-IN')}</span>
@@ -1028,48 +1360,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -1183,8 +1578,13 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
                         <p className="text-xs text-white/80">
                           {[(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
                             .filter(Boolean)
+                            .map((n: string) => formatCompactName(n))
                             .join(' & ') || 'TBA'}
                         </p>
+                        <div className="mt-2 inline-flex items-center gap-3 px-3 py-1 rounded-full bg-black/35 border border-white/15 text-[11px] font-bold">
+                          <span>{(currentTeam.players || []).length}/9 Players</span>
+                          <span className="text-emerald-300">Left: {left.toLocaleString('en-IN')}</span>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full">
@@ -1220,48 +1620,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
@@ -1440,48 +1903,111 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
     ctx.stroke();
     ctx.restore();
 
-    // 3. Center Team Logo
-    const logoUrl = getDriveDirectImageUrl(currentTeam.logoUrl || '');
-    if (logoUrl) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = logoUrl;
-        });
-        if (img.naturalWidth > 0) {
-          const size = 210;
-          const x = cx - size / 2;
-          const y = cy - 175;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, 36);
-          ctx.clip();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, y, size, size);
-          ctx.drawImage(img, x, y, size, size);
-          ctx.restore();
-        }
-      } catch {
-        // ignore logo load failure
+    // 3. Center Team Logo (from local /team-logos/<Team Name>.png, with initials fallback)
+    const localLogoUrl = `/team-logos/${encodeURIComponent(currentTeam.name)}.png`;
+    const logoSize = 210;
+    const logoX = cx - logoSize / 2;
+    const logoY = cy - 175;
+    let logoDrawn = false;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = localLogoUrl;
+      });
+      if (img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(logoX, logoY, logoSize, logoSize);
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        ctx.restore();
+        logoDrawn = true;
       }
+    } catch {
+      // ignore logo load failure
+    }
+    if (!logoDrawn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(logoX, logoY, logoSize, logoSize, 36);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillText(getInitials(currentTeam.name), cx, logoY + logoSize / 2);
+      ctx.restore();
     }
 
-    // 4. Center Team Name & Owner
+    // 4. Center Team Name & Owner (middle names cropped, 2nd owner on 2nd line)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 52px system-ui, -apple-system, sans-serif';
     ctx.fillText(currentTeam.name, cx, cy + 95);
 
-    const ownerText =
-      [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
-        .filter(Boolean)
-        .join(' & ') || 'TBA';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const ownersList = [(currentTeam as any).owner1Name, (currentTeam as any).owner2Name]
+      .filter(Boolean)
+      .map((n: string) => formatCompactName(n));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`Owner: ${ownerText}`, cx, cy + 138);
+    if (ownersList.length === 0) {
+      ctx.fillText('Owner: TBA', cx, cy + 138);
+    } else if (ownersList.length === 1) {
+      ctx.fillText(`Owner: ${ownersList[0]}`, cx, cy + 138);
+    } else {
+      ctx.fillText(`Owner: ${ownersList[0]} &`, cx, cy + 136);
+      ctx.fillText(ownersList[1], cx, cy + 166);
+    }
+
+    // 4a. Purse & Players pill in downloaded image
+    const totalPurseCanvas = Number((currentTeam as any).totalPurse || 900000);
+    const spentCanvas = (currentTeam.players || []).reduce(
+      (sum, p) => sum + Number((p as any).soldPrice || 0),
+      0
+    );
+    const leftCanvas = Math.max(0, totalPurseCanvas - spentCanvas);
+    const pillY = ownersList.length > 1 ? cy + 186 : cy + 160;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 175, pillY, 350, 38, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `${(currentTeam.players || []).length}/9 Players   •   Left: ${leftCanvas.toLocaleString('en-IN')}`,
+      cx,
+      pillY + 25
+    );
+    ctx.restore();
+
+    // 4b. Top-Right RPL Logo
+    try {
+      const rplImg = new Image();
+      await new Promise<void>((resolve) => {
+        rplImg.onload = () => resolve();
+        rplImg.onerror = () => resolve();
+        rplImg.src = '/rpl-logo-top-right.png';
+      });
+      if (rplImg.naturalWidth > 0) {
+        const lw = 340;
+        const lh = Math.round((rplImg.naturalHeight / rplImg.naturalWidth) * lw);
+        ctx.drawImage(rplImg, W - lw - 40, 32, lw, lh);
+      }
+    } catch {
+      // ignore
+    }
 
     // 5. 9 Player Nameplates in a Circle
     const orderedPlayers = [
