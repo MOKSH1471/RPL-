@@ -1064,7 +1064,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                     className="rounded-3xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col scroll-mt-20"
                   >
                     {/* Color Accent Bar */}
-                    <div className="h-2 w-full" style={{ backgroundColor: accent }} />
+                    <div className="h-2 w-full bg-gradient-to-r from-[#3B0099] via-[#A016A8] to-[#FF8A65]" />
 
                     {/* Team Header */}
                     <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-2 sm:gap-3">
@@ -1167,7 +1167,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                           </div>
                           <div className="w-full h-1.5 rounded-full bg-amber-200/60 overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all ${remaining < 0 ? 'bg-rose-500' : 'bg-amber-500'}`}
+                              className={`h-full rounded-full transition-all ${remaining < 0 ? 'bg-rose-500' : 'bg-gradient-to-r from-[#3B0099] via-[#A016A8] to-[#FF8A65]'}`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -1243,12 +1243,12 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                                             {formatCompactPlayerName(p.name)}
                                           </span>
                                           {p.isCaptain && (
-                                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black shrink-0">
+                                            <span className="px-1.5 py-0.2 rounded bg-gradient-to-r from-[#3B0099] to-[#A016A8] text-white text-[10px] font-black shrink-0 shadow-2xs">
                                               C
                                             </span>
                                           )}
                                           {p.isViceCaptain && (
-                                            <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-[10px] font-black shrink-0">
+                                            <span className="px-1.5 py-0.2 rounded bg-gradient-to-r from-[#A016A8] to-[#FF8A65] text-white text-[10px] font-black shrink-0 shadow-2xs">
                                               VC
                                             </span>
                                           )}
