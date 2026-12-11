@@ -353,4 +353,29 @@ router.post('/cricket/fortune-wheel/reset', async (req, res, next) => {
   }
 });
 
+// Proxy external images (e.g. Google Drive logos) with CORS headers for canvas export
+router.get('/proxy-image', async (req, res) => {
+  try {
+    const targetUrl = String(req.query.url || '');
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+      return res.status(400).json({ error: 'Invalid url' });
+    }
+    const response = await fetch(targetUrl, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    if (!response.ok) {
+      return res.status(response.status).end();
+    }
+    const contentType = response.headers.get('content-type') || 'image/png';
+    const buffer = Buffer.from(await response.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(buffer);
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to proxy image' });
+  }
+});
+
 export default router;
