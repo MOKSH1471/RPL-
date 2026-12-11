@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, RefreshCw, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, RefreshCw, ShieldCheck, Users, Wallet, X } from 'lucide-react';
 import { fetchPublicSquads, PublicSquadPlayer, PublicSquadTeam } from '@/lib/api';
 import { getDriveDirectImageUrl } from '@/lib/exportUtils';
 
@@ -28,6 +28,7 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [isPurseModalOpen, setIsPurseModalOpen] = useState(false);
   const activePillRef = useRef<HTMLButtonElement | null>(null);
 
   const loadTeams = async (showSpinner = false) => {
@@ -127,6 +128,14 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
                 ))}
               </select>
             )}
+            <button
+              type="button"
+              onClick={() => setIsPurseModalOpen(true)}
+              className="shrink-0 inline-flex items-center space-x-1 px-2.5 py-1.5 sm:py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Wallet className="w-3 h-3" />
+              <span>Purse</span>
+            </button>
             <button
               type="button"
               onClick={() => loadTeams(true)}
@@ -366,6 +375,107 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
           </>
         )}
       </main>
+
+      {/* Purse Summary Modal */}
+      {isPurseModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setIsPurseModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[85vh] bg-[#0B0F17] border border-amber-500/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-amber-500/20 bg-[#0E1420] flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Wallet className="w-4 h-4 text-amber-400" />
+                <h2 className="text-sm sm:text-base font-black text-white tracking-tight">
+                  Team Purse &amp; Slots Summary
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPurseModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer transition-colors"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-[#121826] text-[10px] uppercase tracking-wider text-amber-300/90 border-b border-amber-500/20">
+                  <tr>
+                    <th className="py-3 px-4 font-black">Team</th>
+                    <th className="py-3 px-3 font-black">Captain</th>
+                    <th className="py-3 px-3 font-black text-right">Total Purse</th>
+                    <th className="py-3 px-3 font-black text-right">Spent</th>
+                    <th className="py-3 px-3 font-black text-right">Remaining</th>
+                    <th className="py-3 px-4 font-black text-right">Players Left</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {teams.map((t, idx) => {
+                    const players = t.players || [];
+                    const cap = players.find((p) => p.isCaptain || /^c(aptain)?$/i.test(p.role || ''));
+                    const totalPurse = Number((t as any).totalPurse || 900000);
+                    const spent = players.reduce((sum, p) => sum + Number((p as any).soldPrice || 0), 0);
+                    const rem = Math.max(0, totalPurse - spent);
+                    const playersLeft = Math.max(0, 9 - players.length);
+                    const logo = getDriveDirectImageUrl(t.logoUrl || '');
+                    return (
+                      <tr
+                        key={t.id}
+                        className={`hover:bg-amber-500/10 transition-colors ${
+                          idx === selectedIdx ? 'bg-amber-500/10' : ''
+                        }`}
+                      >
+                        <td className="py-2.5 px-4">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedIdx(idx);
+                              setIsPurseModalOpen(false);
+                            }}
+                            className="inline-flex items-center space-x-2 text-left font-bold text-white hover:text-amber-300 cursor-pointer"
+                          >
+                            {logo && (
+                              <img
+                                src={logo}
+                                alt={t.name}
+                                className="w-5 h-5 rounded-full object-cover bg-white shrink-0"
+                              />
+                            )}
+                            <span className="underline decoration-amber-500/40 underline-offset-2">
+                              {t.name}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-300 font-medium">
+                          {cap?.name || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-slate-300">
+                          {totalPurse.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-amber-300 font-bold">
+                          {spent.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-emerald-400 font-bold">
+                          {rem.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-200">
+                          {playersLeft}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
