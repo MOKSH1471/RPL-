@@ -31,6 +31,10 @@ import { warmUpBackend } from '@/lib/api';
 
 export function App() {
   const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'auction-squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [currentPage]);
   const [selectedLeague, setSelectedLeague] = useState<LeagueType>('cricket');
   const [showIntro, setShowIntro] = useState(true);
   const [isCheckStatusOpen, setIsCheckStatusOpen] = useState(false);

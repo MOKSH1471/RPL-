@@ -1,6 +1,8 @@
 import { Footer } from '@/components/layout/Footer';
 import React, { useState, useMemo } from 'react';
 import {
+  Check,
+  Share2,
   HelpCircle,
   ArrowLeft,
   Search,
@@ -37,13 +39,13 @@ interface FAQItem {
 
 const CATEGORIES = [
   { id: 'all', label: 'All Questions', icon: <HelpCircle className="w-4 h-4" /> },
+  { id: 'rules', label: 'Rules & Rosters', icon: <ShieldCheck className="w-4 h-4" /> },
+  { id: 'contact', label: 'Official Coordinators', icon: <Phone className="w-4 h-4" /> },
   { id: 'registration', label: 'Registration & Fees', icon: <Users className="w-4 h-4" /> },
   { id: 'leagues', label: 'Leagues & Eligibility', icon: <Trophy className="w-4 h-4" /> },
   { id: 'football', label: 'Football & Single-Sport', icon: <Calendar className="w-4 h-4" /> },
   { id: 'schedule', label: 'Schedule & Stay', icon: <Clock className="w-4 h-4" /> },
   // { id: 'spectator', label: '90’s Nostalgia Passes', icon: <Ticket className="w-4 h-4" /> },
-  { id: 'rules', label: 'Rules & Rosters', icon: <ShieldCheck className="w-4 h-4" /> },
-  { id: 'contact', label: 'Official Coordinators', icon: <Phone className="w-4 h-4" /> },
 ] as const;
 
 const CoordinatorRow: React.FC<{ name: string; phone?: string }> = ({ name, phone }) => (
@@ -431,14 +433,22 @@ const FAQ_DATA: FAQItem[] = [
     category: 'rules',
     question: 'Where can I find the official tournament rules, pitch guidelines, and team lineups?',
     searchableAnswer:
-      'Official tournament rulebooks, turf pitch rules, team rosters, and group-stage schedules will be published directly on this website itself once registration closes and player Squad Selection Showdown conclude. All finalized schedules, rules, and live scores will be accessible on this portal.',
+      'Official Season 9 tournament rules and team squads are now live! View the complete rulebook on our Rules Page and browse all drafted teams on the Squads Page. Match fixtures will go live on 25th December.',
     answer: (
       <div className="space-y-2">
         <p>
-          Official tournament rulebooks, turf pitch guidelines, team rosters, and group-stage schedules will be <strong>added and published directly on this website itself</strong> once registration closes and player Squad Selection Showdown conclude.
+          Official Season 9 tournament rules and team squads are <strong>now live</strong>! View the complete rulebook on our{' '}
+          <a href="#/rules" className="font-bold text-amber-700 underline hover:text-amber-800">
+            Rules Page
+          </a>{' '}
+          and browse all drafted teams on the{' '}
+          <a href="#/squad" className="font-bold text-amber-700 underline hover:text-amber-800">
+            Squads Page
+          </a>
+          .
         </p>
         <p className="text-xs text-slate-700">
-          All finalized schedules, rules, and live match scores will be accessible right here on this portal for all participants and supporters.
+          Match fixtures and schedules will go live on <strong>25th December</strong>.
         </p>
       </div>
     ),
@@ -565,6 +575,26 @@ const FAQ_DATA: FAQItem[] = [
 
 export const FAQPage: React.FC<FAQPageProps> = ({ onBackToHome, onRegisterClick, onCheckPassClick }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedShare, setCopiedShare] = useState(false);
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'RPL Season 9 — Official FAQs', url });
+        return;
+      } catch {
+        // fallback to copy
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [openItems, setOpenItems] = useState<Record<string, boolean>>({});
 
@@ -601,19 +631,24 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onBackToHome, onRegisterClick,
             className="flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-amber-600 transition-colors cursor-pointer group shrink-0"
           >
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            <span>Back to Tournament</span>
+            <span>Back to Home</span>
           </button>
 
           <div className="flex items-center gap-3">
-            {onRegisterClick && (
-              <button
-                onClick={onRegisterClick}
-                className="hidden sm:inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold text-xs uppercase tracking-wider shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Register Now</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+            >
+              {copiedShare ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}
+              <span>{copiedShare ? 'Copied' : 'Share'}</span>
+            </button>
+            <div className="flex items-center space-x-2">
+              <img src="/rpl-logo.png" alt="RPL" className="w-6 h-6 object-contain" />
+              <span className="font-display font-bold text-xs tracking-wider text-slate-800 uppercase">
+                Official FAQs
+              </span>
+            </div>
           </div>
         </div>
       </div>

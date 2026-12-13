@@ -3,12 +3,12 @@ import { InView } from '@/components/ui/in-view';
 import { UserCheck, Users, CalendarCheck, Trophy, ChevronRight, Check } from 'lucide-react';
 
 export const HowItWorksSection: React.FC = () => {
-  const [activeStep, setActiveStep] = useState(0);
+  const [activeStep, setActiveStep] = useState(2);
 
   const steps = [
     {
       title: 'Online Registration',
-      subtitle: 'Step 1 of 4',
+      subtitle: 'Step 1 of 4 • Completed',
       desc: 'Submit your entry form with your preferred league, sport role or position, and other details.',
       details: [
         'Select Cricket, Football, or any other Sports League',
@@ -20,8 +20,8 @@ export const HowItWorksSection: React.FC = () => {
       color: 'border-amber-400 text-amber-600 bg-amber-50',
     },
     {
-      title: 'Player Selection & Draft',
-      subtitle: 'Step 2 of 4',
+      title: 'Squad Selection Showdown',
+      subtitle: 'Step 2 of 4 • Completed',
       desc: 'Organizers and team captains evaluate player roles for balanced, competitive team formations.',
       details: [
         'Fair player drafting across regional centers',

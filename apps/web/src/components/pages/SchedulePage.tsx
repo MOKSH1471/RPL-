@@ -412,15 +412,15 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
             {/* Status Badge */}
             <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-amber-50 border border-amber-300/80 text-amber-900 font-extrabold text-xs uppercase tracking-wider mb-3">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-              <span>Coming Soon</span>
+              <span>Fixtures Dropping 25 Dec</span>
             </div>
 
             <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mb-3 max-w-2xl">
-              Schedule Will Be Updated After The Squad Selection Showdown
+              Match Fixtures Go Live on 25th December
             </h2>
 
             <p className="text-slate-600 text-sm sm:text-base max-w-xl mx-auto leading-relaxed mb-8">
-              Teams and squad compositions will be drafted post registration. Once the team captains finish the player bidding and squad allotments, all group-stage and knockout fixtures will go live here.
+              The Squad Selection Showdown is complete! All 15 teams and squads are locked in — full group-stage and knockout match schedules will be unveiled here on 25th December.
             </p>
 
             {/* Step Roadmap Indicators */}
@@ -429,30 +429,30 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
                 <div className="flex items-center space-x-2 text-emerald-600 font-bold text-xs mb-1">
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Phase 1 • Active</span>
+                  <span>Phase 1 • Completed</span>
                 </div>
                 <h3 className="font-extrabold text-sm text-slate-900">Player Registration</h3>
-                <p className="text-[11px] text-slate-500 mt-1">Collecting entries across Cricket, Football &amp; Women's leagues.</p>
+                <p className="text-[11px] text-slate-500 mt-1">Entries closed across Cricket, Football &amp; Women&apos;s leagues.</p>
               </div>
 
               {/* Phase 2 */}
-              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 ring-2 ring-amber-400/40">
-                <div className="flex items-center space-x-2 text-amber-700 font-extrabold text-xs mb-1">
-                  <Flame className="w-4 h-4 text-amber-500" />
-                  <span>Phase 2 • Upcoming</span>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center space-x-2 text-emerald-600 font-bold text-xs mb-1">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Phase 2 • Completed</span>
                 </div>
                 <h3 className="font-extrabold text-sm text-slate-900">Squad Selection Showdown</h3>
-                <p className="text-[11px] text-slate-600 mt-1">Captains draft teams &amp; assign official jerseys.</p>
+                <p className="text-[11px] text-slate-500 mt-1">Teams drafted and official squads locked.</p>
               </div>
 
               {/* Phase 3 */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 opacity-90">
-                <div className="flex items-center space-x-2 text-slate-400 font-bold text-xs mb-1">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Phase 3 • Next</span>
+              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 ring-2 ring-amber-400/40">
+                <div className="flex items-center space-x-2 text-amber-700 font-extrabold text-xs mb-1">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  <span>Phase 3 • Live on 25 Dec</span>
                 </div>
-                <h3 className="font-extrabold text-sm text-slate-800">Fixtures Go Live</h3>
-                <p className="text-[11px] text-slate-500 mt-1">Complete dates &amp; timings announced.</p>
+                <h3 className="font-extrabold text-sm text-slate-900">Fixtures Go Live</h3>
+                <p className="text-[11px] text-slate-600 mt-1">Complete match dates &amp; timings announced on 25th Dec.</p>
               </div>
             </div>
           </div>

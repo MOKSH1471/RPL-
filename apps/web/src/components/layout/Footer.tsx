@@ -103,11 +103,6 @@ export const Footer: React.FC<FooterProps> = ({ onRegisterClick, onCheckPassClic
                 </a>
               </li>
               <li>
-                <a href="#how-it-works" className="hover:text-amber-600 transition-colors">
-                  Tournament Process
-                </a>
-              </li>
-              <li>
                 <a href="#connect" className="hover:text-amber-600 transition-colors">
                   Connect with RPL
                 </a>
@@ -122,11 +117,6 @@ export const Footer: React.FC<FooterProps> = ({ onRegisterClick, onCheckPassClic
               <li>
                 <a href="#/faq" className="hover:text-amber-600 transition-colors">
                   Frequently Asked Questions (FAQ)
-                </a>
-              </li>
-              <li>
-                <a href="#register" className="hover:text-amber-600 transition-colors">
-                  Player Registration
                 </a>
               </li>
               <li>
