@@ -20,8 +20,9 @@ import {
   exportTransactionsLedger,
   exportKitDistributionSheet,
   exportNostalgiaGamesSheet,
+  exportRoomFoodReport,
 } from '@/lib/exportUtils';
-import { fetchAdminTransactions } from '@/lib/api';
+import { fetchAdminTransactions, fetchRoomFoodExport } from '@/lib/api';
 
 interface AdminExportTabProps {
   registrations: any[];
@@ -30,6 +31,21 @@ interface AdminExportTabProps {
 
 export function AdminExportTab({ registrations, accommodationList }: AdminExportTabProps) {
   const [isExportingLedger, setIsExportingLedger] = useState(false);
+  const [isExportingRoomFood, setIsExportingRoomFood] = useState(false);
+
+  const handleExportRoomFood = async () => {
+    setIsExportingRoomFood(true);
+    try {
+      const res = await fetchRoomFoodExport();
+      if (res && res.data) {
+        exportRoomFoodReport(res.data);
+      }
+    } catch (err) {
+      alert('Failed to export Room & Food report: ' + (err as any).message);
+    } finally {
+      setIsExportingRoomFood(false);
+    }
+  };
 
   const archivedCount = registrations.filter((r) => Boolean(r.is_archived || r.general_details?.isArchived)).length;
   const activeCount = registrations.length - archivedCount;
@@ -68,6 +84,27 @@ export function AdminExportTab({ registrations, accommodationList }: AdminExport
 
       {/* Export Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+        {/* Room & Food Booking Report */}
+        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:border-amber-300 transition-all flex flex-col justify-between space-y-5">
+          <div className="space-y-2">
+            <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+              <Bed className="w-5 h-5" />
+            </div>
+            <h4 className="font-extrabold text-sm text-slate-900">Room & Food Booking Report</h4>
+            <p className="text-xs text-slate-500 font-medium leading-relaxed">
+              Combined export of all active participants with their Aashray room booking (ID, room no, dates, status) and Dec 25–27 food booking details.
+            </p>
+          </div>
+          <button
+            onClick={handleExportRoomFood}
+            disabled={isExportingRoomFood}
+            className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center space-x-2 transition-colors cursor-pointer"
+          >
+            {isExportingRoomFood ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            <span>{isExportingRoomFood ? 'Generating Excel...' : 'Download Room & Food Excel'}</span>
+          </button>
+        </div>
 
         {/* 1. Master Database Export */}
         <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4">

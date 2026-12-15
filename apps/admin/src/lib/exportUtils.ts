@@ -2,6 +2,7 @@
  * Export Utilities for RPL Season 9 Admin Portal
  * Generates formatted CSV / Excel-compatible sheets for downloads.
  */
+import * as XLSX from 'xlsx';
 import { formatDateTimeIST, calculateAge } from './dateUtils';
 import { normalizeCentreName } from './centreUtils';
 import { getPlayerTags } from './tagUtils';
@@ -610,3 +611,66 @@ export async function exportTeamWiseJerseySheet(registrations: any[]) {
   downloadCSV(csvContent, `RPL9_Team_Wise_Jersey_Order_${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
+
+export function exportRoomFoodReport(rows: any[]) {
+  const roomHeaders = [
+    'Sr No', 'Name', 'Mobile', 'Centre', 'Gender', 'Card No',
+    'Payment Status', 'Stay Required', 'Room Booking ID', 'Room No',
+    'Check-In', 'Check-Out', 'Room Status',
+  ];
+  const roomRows: any[][] = [];
+  rows
+    .filter((r) => r.accommodationRequired === 'Yes' || r.room_booking_id)
+    .forEach((r) => {
+      const ids = String(r.room_booking_id || '').split(' | ').filter(Boolean);
+      const rooms = String(r.room_no || '').split(' | ');
+      const checkins = String(r.checkin || '').split(' | ');
+      const checkouts = String(r.checkout || '').split(' | ');
+      const statuses = String(r.room_status || '').split(' | ');
+      const count = Math.max(ids.length, 1);
+      for (let i = 0; i < count; i++) {
+        roomRows.push([
+          roomRows.length + 1,
+          r.full_name ?? '',
+          String(r.mobile ?? ''),
+          r.centre ?? '',
+          r.gender ?? '',
+          String(r.cardNo ?? ''),
+          r.payment_status ?? '',
+          r.accommodationRequired ?? '',
+          ids[i] || '',
+          rooms[i] || 'NA',
+          checkins[i] || '',
+          checkouts[i] || '',
+          statuses[i] || '',
+        ]);
+      }
+    });
+
+  const foodHeaders = [
+    'Sr No', 'Name', 'Mobile', 'Centre', 'Gender', 'Card No',
+    'Payment Status', 'Food Dec 25', 'Food Dec 26', 'Food Dec 27',
+    'Spicy', 'Food Updated By',
+  ];
+  const foodRows = rows.map((r, idx) => [
+    idx + 1,
+    r.full_name ?? '',
+    String(r.mobile ?? ''),
+    r.centre ?? '',
+    r.gender ?? '',
+    String(r.cardNo ?? ''),
+    r.payment_status ?? '',
+    r.food_dec_25 ?? '',
+    r.food_dec_26 ?? '',
+    r.food_dec_27 ?? '',
+    r.food_spicy ?? '',
+    r.food_updated_by ?? '',
+  ]);
+
+  const wb = XLSX.utils.book_new();
+  const roomSheet = XLSX.utils.aoa_to_sheet([roomHeaders, ...roomRows]);
+  const foodSheet = XLSX.utils.aoa_to_sheet([foodHeaders, ...foodRows]);
+  XLSX.utils.book_append_sheet(wb, roomSheet, 'Room Bookings');
+  XLSX.utils.book_append_sheet(wb, foodSheet, 'Food Bookings');
+  XLSX.writeFile(wb, 'RPL_Room_Food_Booking_Report.xlsx');
+}

@@ -77,12 +77,26 @@ async function syncAashrayData() {
 
     console.log(`🏨 Found ${bookings.length} Tournament Room Booking(s) to sync.`);
 
-    // 4. Construct Consolidated SQL script
+    // 4. Fetch RPL Food Bookings (Dec 25 - Dec 27)
+    const [foodBookings] = await db.query(`
+      SELECT 
+        id, cardno, bookedBy, DATE_FORMAT(date, '%Y-%m-%d') as date,
+        breakfast, breakfast_plate_issued, lunch, lunch_plate_issued,
+        dinner, dinner_plate_issued, hightea, spicy, updatedBy, createdAt, updatedAt
+      FROM ${AASHRAY_DB}.food_db
+      WHERE date BETWEEN '2026-12-25' AND '2026-12-27'
+        AND updatedBy = 'RPL_APP'
+      ORDER BY date ASC, cardno ASC
+    `);
+
+    console.log(`🍽️ Found ${foodBookings.length} Tournament Food Booking(s) to sync.`);
+
+    // 5. Construct Consolidated SQL script
     const sqlChunks = [];
     sqlChunks.push('-- =================================================================');
     sqlChunks.push(`-- RPL -> AASHRAY PROD DATABASE SYNC SCRIPT`);
     sqlChunks.push(`-- Generated At: ${new Date().toISOString()}`);
-    sqlChunks.push(`-- Contains: ${cards.length} Cards, ${relationships.length} Relationships, ${bookings.length} Room Bookings`);
+    sqlChunks.push(`-- Contains: ${cards.length} Cards, ${relationships.length} Relationships, ${bookings.length} Room Bookings, ${foodBookings.length} Food Bookings`);
     sqlChunks.push('-- =================================================================\n');
     sqlChunks.push('USE aashray;\n');
 
@@ -112,9 +126,11 @@ ON DUPLICATE KEY UPDATE
     }
 
     // B. Sync Relationships
-    if (relationships.length > 0) {
+    const exportedCardSet = new Set(cards.map((c) => c.cardno));
+    const validRelationships = relationships.filter((r) => exportedCardSet.has(r.guest));
+    if (validRelationships.length > 0) {
       sqlChunks.push('-- 2. SYNC GUEST RELATIONSHIPS (guest_relationship)');
-      for (const r of relationships) {
+      for (const r of validRelationships) {
         sqlChunks.push(`INSERT INTO aashray.guest_relationship 
   (cardno, guest, type, updatedBy, createdAt, updatedAt)
 VALUES (
@@ -148,6 +164,30 @@ ON DUPLICATE KEY UPDATE
   checkout = VALUES(checkout),
   nights = VALUES(nights),
   status = VALUES(status),
+  updatedAt = VALUES(updatedAt);`);
+      }
+      sqlChunks.push('');
+    }
+
+    // D. Sync Food Bookings
+    if (foodBookings.length > 0) {
+      sqlChunks.push('-- 4. SYNC TOURNAMENT FOOD BOOKINGS (food_db)');
+      for (const f of foodBookings) {
+        sqlChunks.push(`INSERT INTO aashray.food_db 
+  (id, cardno, bookedBy, date, breakfast, breakfast_plate_issued, lunch, lunch_plate_issued, dinner, dinner_plate_issued, hightea, spicy, updatedBy, createdAt, updatedAt)
+VALUES (
+  ${escapeSqlVal(f.id)}, ${escapeSqlVal(f.cardno)}, ${escapeSqlVal(f.bookedBy)}, ${escapeSqlVal(f.date)},
+  ${escapeSqlVal(f.breakfast)}, ${escapeSqlVal(f.breakfast_plate_issued)}, ${escapeSqlVal(f.lunch)}, ${escapeSqlVal(f.lunch_plate_issued)},
+  ${escapeSqlVal(f.dinner)}, ${escapeSqlVal(f.dinner_plate_issued)}, ${escapeSqlVal(f.hightea)}, ${escapeSqlVal(f.spicy)},
+  ${escapeSqlVal(f.updatedBy)}, ${escapeSqlVal(f.createdAt)}, ${escapeSqlVal(f.updatedAt)}
+)
+ON DUPLICATE KEY UPDATE 
+  breakfast = VALUES(breakfast),
+  lunch = VALUES(lunch),
+  dinner = VALUES(dinner),
+  hightea = VALUES(hightea),
+  spicy = VALUES(spicy),
+  updatedBy = VALUES(updatedBy),
   updatedAt = VALUES(updatedAt);`);
       }
       sqlChunks.push('');

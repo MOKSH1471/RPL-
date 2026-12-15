@@ -649,6 +649,26 @@ export async function verifyRazorpayPayment(params: VerifyPaymentParams) {
   return data;
 }
 
+export async function fetchRoomFoodExport() {
+  const res = await fetch(`${API_BASE_URL}/admin/export/room-food`, {
+    headers: { ...getAuthHeaders() },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch room & food export data');
+  return data;
+}
+
+export async function bulkAssignRooms(assignments: { bookingid: string; roomno: string }[]) {
+  const res = await fetch(`${API_BASE_URL}/admin/accommodation/bulk-assign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ assignments }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to bulk assign rooms');
+  return data;
+}
+
 export async function fetchAdminTransactions(params?: { status?: string; search?: string }) {
   const query = new URLSearchParams();
   if (params?.status) query.set('status', params.status);

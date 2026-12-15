@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Bed,
   Calendar,
@@ -15,8 +16,10 @@ import {
   Layers,
   ArrowRight,
   Filter,
+  Upload,
+  Download,
 } from 'lucide-react';
-import { assignRoomNumber } from '@/lib/api';
+import { assignRoomNumber, bulkAssignRooms } from '@/lib/api';
 import { normalizeCentreName } from '@/lib/centreUtils';
 
 interface AdminAccommodationTabProps {
@@ -179,20 +182,123 @@ export function AdminAccommodationTab({
     });
   }, [accommodationList, searchTerm, genderFilter]);
 
+  const [isBulkUploading, setIsBulkUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [sortConfig, setSortConfig] = useState<{ key: 'name' | 'centre' | 'dates' | 'booking' | 'room'; dir: 'asc' | 'desc' } | null>(null);
+
+  const handleSort = (key: 'name' | 'centre' | 'dates' | 'booking' | 'room') => {
+    setSortConfig((prev) =>
+      prev && prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: 'asc' }
+    );
+  };
+
+  const sortedParticipants = useMemo(() => {
+    if (!sortConfig) return filteredParticipants;
+    const { key, dir } = sortConfig;
+    return [...filteredParticipants].sort((a, b) => {
+      const aBooking = a.bookings?.[0];
+      const bBooking = b.bookings?.[0];
+      let aVal = '';
+      let bVal = '';
+      if (key === 'name') {
+        aVal = String(a.full_name || '').toLowerCase();
+        bVal = String(b.full_name || '').toLowerCase();
+      } else if (key === 'centre') {
+        aVal = `${a.centre || ''} ${a.gender || ''}`.toLowerCase();
+        bVal = `${b.centre || ''} ${b.gender || ''}`.toLowerCase();
+      } else if (key === 'dates') {
+        aVal = String(a.check_in_date || aBooking?.checkin || '');
+        bVal = String(b.check_in_date || bBooking?.checkin || '');
+      } else if (key === 'booking') {
+        aVal = String(aBooking?.bookingid || '');
+        bVal = String(bBooking?.bookingid || '');
+      } else if (key === 'room') {
+        aVal = String(aBooking?.roomno || 'ZZZ_UNASSIGNED').toLowerCase();
+        bVal = String(bBooking?.roomno || 'ZZZ_UNASSIGNED').toLowerCase();
+      }
+      if (aVal < bVal) return dir === 'asc' ? -1 : 1;
+      if (aVal > bVal) return dir === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [filteredParticipants, sortConfig]);
+
+  const handleDownloadRoomSheet = () => {
+    const headers = [
+      'Sr No', 'Name', 'Mobile', 'Centre', 'Gender',
+      'Room Booking ID', 'Check-In', 'Check-Out', 'Room Status', 'Room No',
+    ];
+    const sheetRows: any[][] = [];
+    accommodationList.forEach((item) => {
+      const bookings = Array.isArray(item.bookings) && item.bookings.length > 0 ? item.bookings : [null];
+      bookings.forEach((b: any) => {
+        sheetRows.push([
+          sheetRows.length + 1,
+          item.full_name ?? '',
+          String(item.mobile ?? ''),
+          item.centre ?? '',
+          item.gender ?? '',
+          b?.bookingid ?? '',
+          b?.checkin ? String(b.checkin).slice(0, 10) : (item.check_in_date || ''),
+          b?.checkout ? String(b.checkout).slice(0, 10) : (item.check_out_date || ''),
+          b?.status ?? '',
+          b?.roomno && b.roomno !== 'UNASSIGNED' && b.roomno !== 'RPL_UNASSIGNED' ? b.roomno : 'NA',
+        ]);
+      });
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...sheetRows]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Room Bookings');
+    XLSX.writeFile(wb, 'RPL_Room_Assignment_Sheet.xlsx');
+  };
+
+  const handleBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsBulkUploading(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array' });
+      const sheetName = wb.SheetNames.includes('Room Bookings') ? 'Room Bookings' : wb.SheetNames[0];
+      const sheet = wb.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet);
+
+      const assignments = rows
+        .map((row) => ({
+          bookingid: String(row['Room Booking ID'] || '').trim(),
+          roomno: String(row['Room No'] || '').trim(),
+        }))
+        .filter((a) => a.bookingid && a.roomno && !['NA', 'UNASSIGNED', 'RPL_UNASSIGNED'].includes(a.roomno.toUpperCase()));
+
+      if (assignments.length === 0) {
+        alert('No valid Room No entries found in the uploaded sheet.');
+        return;
+      }
+
+      const res = await bulkAssignRooms(assignments);
+      alert(res.message || `Updated ${res.updatedCount} room(s).`);
+      onRefresh();
+    } catch (err) {
+      alert('Bulk upload failed: ' + (err as any).message);
+    } finally {
+      setIsBulkUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const handleRoomChange = (bookingId: string, value: string) => {
     setRoomInputs((prev) => ({ ...prev, [bookingId]: value }));
   };
 
   const handleSaveRoom = async (bookingId: string) => {
-    const roomVal = roomInputs[bookingId];
-    if (!roomVal || !roomVal.trim()) {
-      alert('Please enter a room number.');
-      return;
-    }
+    const roomVal = (roomInputs[bookingId] || '').trim() || 'NA';
 
     try {
       setSavingId(bookingId);
-      await assignRoomNumber(bookingId, roomVal.trim());
+      await assignRoomNumber(bookingId, roomVal);
       onRefresh();
     } catch (err: any) {
       alert('Failed to assign room: ' + err.message);
@@ -237,6 +343,30 @@ export function AdminAccommodationTab({
             </div>
 
             <div className="flex items-center space-x-2 self-start md:self-auto">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={handleBulkUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={handleDownloadRoomSheet}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs active:scale-95 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Room Sheet</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isBulkUploading}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs active:scale-95 cursor-pointer"
+              >
+                {isBulkUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                <span>{isBulkUploading ? 'Uploading...' : 'Bulk Upload Rooms'}</span>
+              </button>
               <button
                 type="button"
                 onClick={onRefresh}
@@ -247,249 +377,9 @@ export function AdminAccommodationTab({
               </button>
             </div>
           </div>
-
-          {/* Quick Metric KPI Badges */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200/80">
-              <span className="text-[10px] uppercase font-bold text-amber-800/80 block tracking-wider">
-                Rooms Utilized
-              </span>
-              <span className="text-2xl font-black text-amber-800 font-display">
-                {kpis.totalRooms}
-              </span>
-              <span className="text-[10px] text-amber-700/80 block mt-0.5 font-medium">Active rooms</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <span className="text-[10px] uppercase font-bold text-slate-500 block tracking-wider">
-                Total Beds Capacity
-              </span>
-              <span className="text-2xl font-black text-slate-900 font-display">
-                {kpis.totalBedsCapacity}
-              </span>
-              <span className="text-[10px] text-slate-500 block mt-0.5 font-medium">@ 4 beds/room</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-800/80 block tracking-wider">
-                Total Allotted
-              </span>
-              <span className="text-2xl font-black text-emerald-700 font-display">
-                {kpis.totalAllottedGuests}
-              </span>
-              <span className="text-[10px] text-emerald-700/80 block mt-0.5 font-medium">Assigned guests</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-teal-50/60 border border-teal-200/80">
-              <span className="text-[10px] uppercase font-bold text-teal-800/80 block tracking-wider">
-                Vacant Beds
-              </span>
-              <span className="text-2xl font-black text-teal-700 font-display">
-                {kpis.vacantBedsInActiveRooms}
-              </span>
-              <span className="text-[10px] text-teal-700/80 block mt-0.5 font-medium">Available to allot</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-200/80 col-span-2 sm:col-span-1">
-              <span className="text-[10px] uppercase font-bold text-rose-800/80 block tracking-wider">
-                Unassigned Guests
-              </span>
-              <span className="text-2xl font-black text-rose-600 font-display">
-                {kpis.unassignedGuests}
-              </span>
-              <span className="text-[10px] text-rose-600/80 block mt-0.5 font-medium">Need room number</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3-Column Summary Table Card */}
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-
-          {/* Summary Table Filter Toolbar */}
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
-            <div className="flex items-center space-x-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center space-x-1.5">
-                <Layers className="w-4 h-4 text-amber-600" />
-                <span>Allotment Summary Table (3 Columns)</span>
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-mono text-[10px] font-bold">
-                {filteredRoomSummary.length} {filteredRoomSummary.length === 1 ? 'Room' : 'Rooms'}
-              </span>
-            </div>
-
-            <div className="flex items-center space-x-2.5 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-48">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Filter room or guest..."
-                  value={roomSearch}
-                  onChange={(e) => setRoomSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </div>
-
-              <select
-                value={roomFilter}
-                onChange={(e) => setRoomFilter(e.target.value as any)}
-                className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-              >
-                <option value="all">All Rooms</option>
-                <option value="available">Has Vacant Beds (&lt;4)</option>
-                <option value="full">Full Rooms (4/4)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* The Exact 3-Column Summary Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  <th className="py-3.5 px-5 w-5/12">1. Room No.</th>
-                  <th className="py-3.5 px-5 w-3/12">2. No. of Beds</th>
-                  <th className="py-3.5 px-5 w-4/12">3. Total Alloted</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {loading ? (
-                  <tr>
-                    <td colSpan={3} className="text-center py-12 text-slate-400 font-bold">
-                      Computing room allotment summary...
-                    </td>
-                  </tr>
-                ) : filteredRoomSummary.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="text-center py-12 text-slate-400 space-y-2">
-                      <p className="font-semibold text-slate-600">No rooms currently allocated.</p>
-                      <p className="text-[11px] text-slate-500">
-                        Assign a room number to any participant below, and it will dynamically appear in this summary table.
-                      </p>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredRoomSummary.map((item) => {
-                    const isFull = item.allottedCount === item.beds;
-                    const isOverbooked = item.allottedCount > item.beds;
-                    const vacantCount = Math.max(0, item.beds - item.allottedCount);
-                    const occupancyPercentage = Math.min(100, Math.round((item.allottedCount / item.beds) * 100));
-
-                    return (
-                      <tr
-                        key={item.roomNo}
-                        className="hover:bg-amber-50/30 transition-colors group cursor-pointer"
-                        onClick={() => handleQuickFilterRoom(item.roomNo)}
-                        title={`Click to filter participant table for Room ${item.roomNo}`}
-                      >
-
-                        {/* 1. ROOM NO. */}
-                        <td className="py-4 px-5 align-top">
-                          <div className="space-y-1.5">
-                            <div className="flex items-center space-x-2">
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-900 text-amber-300 font-mono font-black text-sm tracking-wide shadow-xs">
-                                Room {item.roomNo}
-                              </span>
-                              {item.primaryGender && (
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${item.primaryGender === 'Female'
-                                    ? 'bg-pink-100 text-pink-700 border border-pink-200'
-                                    : 'bg-blue-100 text-blue-700 border border-blue-200'
-                                    }`}
-                                >
-                                  {item.primaryGender} Wing
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Occupant Tags List */}
-                            <div className="flex flex-wrap gap-1 pt-0.5">
-                              {item.occupants.map((occ, idx) => (
-                                <span
-                                  key={idx}
-                                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 text-[10px] font-bold border border-slate-200"
-                                >
-                                  <User className="w-2.5 h-2.5 text-slate-500" />
-                                  <span>{occ.name}</span>
-                                  {occ.centre && (
-                                    <span className="text-slate-500 font-normal">({normalizeCentreName(occ.centre, '')})</span>
-                                  )}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 2. NO. OF BEDS */}
-                        <td className="py-4 px-5 align-top">
-                          <div className="space-y-1.5">
-                            <div className="flex items-center space-x-1.5">
-                              <Bed className="w-4 h-4 text-slate-500 shrink-0" />
-                              <span className="font-extrabold text-slate-900 text-sm">
-                                {item.beds} Beds
-                              </span>
-                              <span className="text-[10px] text-slate-500 font-medium">
-                                (Standard)
-                              </span>
-                            </div>
-
-                            {/* Visual Bed Occupancy Progress Bar */}
-                            <div className="w-full max-w-[140px] h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
-                              <div
-                                className={`h-full rounded-full transition-all ${isOverbooked
-                                  ? 'bg-rose-500'
-                                  : isFull
-                                    ? 'bg-blue-500'
-                                    : 'bg-emerald-500'
-                                  }`}
-                                style={{ width: `${occupancyPercentage}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 3. TOTAL ALLOTTED */}
-                        <td className="py-4 px-5 align-top">
-                          <div className="space-y-1.5">
-                            <div className="flex items-center space-x-2">
-                              <span className="font-extrabold text-slate-900 text-sm font-display">
-                                {item.allottedCount} Allotted
-                              </span>
-
-                              {/* Status Badge */}
-                              <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${isOverbooked
-                                  ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                  : isFull
-                                    ? 'bg-blue-100 text-blue-800 border border-blue-300'
-                                    : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                  }`}
-                              >
-                                {isOverbooked
-                                  ? '⚠️ Overbooked'
-                                  : isFull
-                                    ? '🔵 Full (4/4)'
-                                    : `🟢 ${vacantCount} ${vacantCount === 1 ? 'Bed' : 'Beds'} Vacant`}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center space-x-1 text-[11px] text-amber-700 font-semibold group-hover:text-amber-800">
-                              <span>Click row to view participants</span>
-                              <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                            </div>
-                          </div>
-                        </td>
-
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
       {/* SECTION 2: PARTICIPANT ROOM ALLOCATION & MANAGEMENT TABLE */}
       {/* ========================================================================= */}
       <div className="space-y-4">
@@ -526,15 +416,7 @@ export function AdminAccommodationTab({
               </div>
 
               {/* Gender Wing Filter */}
-              <select
-                value={genderFilter}
-                onChange={(e) => setGenderFilter(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-              >
-                <option value="all">All Wings</option>
-                <option value="Male">Male Wing</option>
-                <option value="Female">Female Wing</option>
-              </select>
+              
 
               {searchTerm && (
                 <button
@@ -557,11 +439,21 @@ export function AdminAccommodationTab({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  <th className="py-3.5 px-4">Participant</th>
-                  <th className="py-3.5 px-4">Centre / Gender</th>
-                  <th className="py-3.5 px-4">Stay Dates</th>
-                  <th className="py-3.5 px-4">Booking Reference</th>
-                  <th className="py-3.5 px-4">Allocated Room</th>
+                  <th onClick={() => handleSort('name')} className="py-3.5 px-4 cursor-pointer hover:text-slate-900 select-none">
+                    Participant {sortConfig?.key === 'name' ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
+                  </th>
+                  <th onClick={() => handleSort('centre')} className="py-3.5 px-4 cursor-pointer hover:text-slate-900 select-none">
+                    Centre / Gender {sortConfig?.key === 'centre' ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
+                  </th>
+                  <th onClick={() => handleSort('dates')} className="py-3.5 px-4 cursor-pointer hover:text-slate-900 select-none">
+                    Stay Dates {sortConfig?.key === 'dates' ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
+                  </th>
+                  <th onClick={() => handleSort('booking')} className="py-3.5 px-4 cursor-pointer hover:text-slate-900 select-none">
+                    Booking Reference {sortConfig?.key === 'booking' ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
+                  </th>
+                  <th onClick={() => handleSort('room')} className="py-3.5 px-4 cursor-pointer hover:text-slate-900 select-none">
+                    Allocated Room {sortConfig?.key === 'room' ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
+                  </th>
                   <th className="py-3.5 px-4 text-center">Save Allocation</th>
                 </tr>
               </thead>
@@ -572,14 +464,14 @@ export function AdminAccommodationTab({
                       Loading accommodation requests...
                     </td>
                   </tr>
-                ) : filteredParticipants.length === 0 ? (
+                ) : sortedParticipants.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center py-16 text-slate-400">
                       No participants requiring accommodation found.
                     </td>
                   </tr>
                 ) : (
-                  filteredParticipants.map((item) => {
+                  sortedParticipants.map((item) => {
                     const mainBooking = item.bookings?.[0];
                     const bookingId = mainBooking?.bookingid || item.registration_id;
                     const currentRoom = mainBooking?.roomno || 'UNASSIGNED';

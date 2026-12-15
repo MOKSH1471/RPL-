@@ -848,6 +848,89 @@ router.get('/admin/accommodation', requireAnyPermission(['accommodation']), asyn
   }
 });
 
+// 6b. Admin Endpoint: Combined Room & Food Booking Export
+router.get('/admin/export/room-food', requireAnyPermission(['accommodation']), async (req, res) => {
+  try {
+    const [regs] = await db.query(`
+      SELECT r.id, r.full_name, r.mobile, r.email, r.payment_status, r.check_in_date, r.check_out_date, r.general_details, r.is_archived
+      FROM ${RPL_DB}.rpl_registrations r
+      ORDER BY r.submitted_at DESC
+    `);
+
+    const [roomBookings] = await db.query(`
+      SELECT bookingid, cardno, roomno, DATE_FORMAT(checkin, '%Y-%m-%d') as checkin, DATE_FORMAT(checkout, '%Y-%m-%d') as checkout, nights, status, updatedBy
+      FROM ${AASHRAY_DB}.room_booking
+      WHERE checkin >= '2026-12-20' AND checkout <= '2026-12-31'
+        AND LOWER(COALESCE(status, '')) NOT IN ('admin cancelled', 'cancelled', 'checkedout')
+      ORDER BY checkin ASC
+    `);
+
+    const [foodBookings] = await db.query(`
+      SELECT cardno, DATE_FORMAT(date, '%Y-%m-%d') as date, breakfast, lunch, dinner, spicy, updatedBy
+      FROM ${AASHRAY_DB}.food_db
+      WHERE date BETWEEN '2026-12-25' AND '2026-12-27'
+    `);
+
+    const roomByCard = new Map();
+    for (const b of roomBookings) {
+      if (!roomByCard.has(b.cardno)) roomByCard.set(b.cardno, []);
+      roomByCard.get(b.cardno).push(b);
+    }
+
+    const foodByCard = new Map();
+    for (const f of foodBookings) {
+      if (!foodByCard.has(f.cardno)) foodByCard.set(f.cardno, {});
+      foodByCard.get(f.cardno)[f.date] = f;
+    }
+
+    const seenMobiles = new Set();
+    const rows = [];
+    for (const r of regs) {
+      const rawDigits = (r.mobile || '').replace(/\D/g, '');
+      const key = (rawDigits.length > 10 ? rawDigits.slice(-10) : rawDigits) || r.id;
+      if (seenMobiles.has(key)) continue;
+      seenMobiles.add(key);
+
+      let gen = {};
+      try { gen = typeof r.general_details === 'string' ? JSON.parse(r.general_details || '{}') : (r.general_details || {}); } catch {}
+      const pStatus = String(r.payment_status || 'pending').toLowerCase();
+      if (r.is_archived || gen.isArchived || pStatus === 'waitlist') continue;
+
+      const cardNo = gen.cardNo || '';
+      const rbs = roomByCard.get(cardNo) || [];
+      const fbs = foodByCard.get(cardNo) || {};
+      const f25 = fbs['2026-12-25'];
+      const f26 = fbs['2026-12-26'];
+      const f27 = fbs['2026-12-27'];
+
+      rows.push({
+        full_name: r.full_name,
+        mobile: r.mobile,
+        centre: gen.centre || 'Unspecified',
+        gender: gen.gender || 'Male',
+        cardNo,
+        payment_status: r.payment_status || 'pending',
+        accommodationRequired: gen.accommodationRequired || 'No',
+        room_booking_id: rbs.map((b) => b.bookingid).join(' | '),
+        room_no: rbs.map((b) => b.roomno || 'NA').join(' | '),
+        checkin: rbs.map((b) => b.checkin).join(' | '),
+        checkout: rbs.map((b) => b.checkout).join(' | '),
+        room_status: rbs.map((b) => b.status).join(' | '),
+        food_dec_25: f25 ? `B:${f25.breakfast} L:${f25.lunch} D:${f25.dinner}` : 'None',
+        food_dec_26: f26 ? `B:${f26.breakfast} L:${f26.lunch} D:${f26.dinner}` : 'None',
+        food_dec_27: f27 ? `B:${f27.breakfast} L:${f27.lunch} D:${f27.dinner}` : 'None',
+        food_spicy: f25 ? (f25.spicy ? 'Yes' : 'No') : '',
+        food_updated_by: f25?.updatedBy || f26?.updatedBy || f27?.updatedBy || '',
+      });
+    }
+
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error('Error exporting room & food bookings:', error);
+    res.status(500).json({ success: false, error: 'Failed to export room & food bookings.' });
+  }
+});
+
 // 7. Admin Endpoint: Manual Room Number Assignment
 router.post('/admin/accommodation/assign', requireAnyPermission(['accommodation']), async (req, res) => {
   const { bookingid, roomno } = req.body;
@@ -875,6 +958,35 @@ router.post('/admin/accommodation/assign', requireAnyPermission(['accommodation'
     }
     console.error('Error assigning room:', error);
     res.status(500).json({ success: false, error: 'Failed to assign room number.' });
+  }
+});
+
+// 7b. Admin Endpoint: Bulk Room Number Assignment
+router.post('/admin/accommodation/bulk-assign', requireAnyPermission(['accommodation']), async (req, res) => {
+  const { assignments } = req.body;
+  if (!Array.isArray(assignments) || assignments.length === 0) {
+    return res.status(400).json({ success: false, error: 'No room assignments provided.' });
+  }
+
+  try {
+    let updatedCount = 0;
+    for (const item of assignments) {
+      const bookingid = String(item?.bookingid || '').trim();
+      const rawRoom = String(item?.roomno || '').trim().toUpperCase();
+      if (!bookingid || !rawRoom || rawRoom === 'NA' || rawRoom === 'UNASSIGNED' || rawRoom === 'RPL_UNASSIGNED') {
+        continue;
+      }
+      const [result] = await db.query(
+        `UPDATE ${AASHRAY_DB}.room_booking SET roomno = ?, status = 'pending checkin', updatedAt = NOW() WHERE bookingid = ?`,
+        [rawRoom, bookingid]
+      );
+      if (result.affectedRows > 0) updatedCount++;
+    }
+
+    res.json({ success: true, updatedCount, message: `Updated ${updatedCount} room assignment(s).` });
+  } catch (error) {
+    console.error('Error bulk assigning rooms:', error);
+    res.status(500).json({ success: false, error: 'Failed to bulk assign room numbers.' });
   }
 });
 
