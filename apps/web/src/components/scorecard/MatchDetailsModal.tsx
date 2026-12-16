@@ -12,6 +12,11 @@ interface MatchDetailsModalProps {
   onClose: () => void;
 }
 
+const shortPlayerName = (n: string) => {
+  const p = String(n || '').trim().split(/\s+/);
+  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+};
+
 export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
   match,
   initialView = 'scorecard',
@@ -140,12 +145,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
         {/* ── Match Summary & Rates Bar ── */}
         <div className="p-3 sm:p-4 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
           <div className="space-y-0.5 min-w-0">
-            {match.venue && (
-              <div className="text-xs text-slate-500 font-medium flex items-center space-x-1 truncate">
-                <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
-                <span className="truncate">{match.venue}</span>
-              </div>
-            )}
+
             <div className="text-xs sm:text-sm font-bold text-slate-900">
               {match.resultSummary || (match.target ? `Target: ${match.target} runs` : 'Match in progress')}
             </div>
@@ -180,7 +180,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                 : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            1st Inns · {inn1BatTeam.shortName || inn1BatTeam.name} ({match.innings1.totalRuns}/{match.innings1.totalWickets})
+            1st Inns · {inn1BatTeam.name || inn1BatTeam.name} ({match.innings1.totalRuns}/{match.innings1.totalWickets})
           </button>
 
           {match.innings2 && (
@@ -193,7 +193,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              2nd Inns · {inn2BatTeam.shortName || inn2BatTeam.name} ({match.innings2.totalRuns}/{match.innings2.totalWickets})
+              2nd Inns · {inn2BatTeam.name || inn2BatTeam.name} ({match.innings2.totalRuns}/{match.innings2.totalWickets})
             </button>
           )}
         </div>
@@ -264,7 +264,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                         <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 shadow-2xs">
                           <span className="text-[10px] text-slate-500 font-semibold block uppercase">Striker</span>
                           <span className="font-bold text-slate-900 truncate block">
-                            {striker.name} <span className="text-amber-600 font-black">*</span>
+                            {shortPlayerName(striker.name)} <span className="text-amber-600 font-black">*</span>
                           </span>
                           <span className="font-mono text-slate-600 text-[11px]">
                             {striker.runs} ({striker.balls}b) · {striker.fours} 4s, {striker.sixes} 6s
@@ -275,11 +275,14 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
                     {/* Non-Striker */}
                     {(() => {
-                      const nonStriker = innings.batsmen.find((b) => b.playerId === innings.activeNonStrikerId || (!b.isStriker && !b.isOut)) || innings.batsmen[1];
+                      const nonStriker =
+                        innings.batsmen.find((b) => b.playerId === innings.activeNonStrikerId) ||
+                        [...innings.batsmen].reverse().find((b) => !b.isOut && b.balls > 0 && b.playerId !== innings.activeStrikerId) ||
+                        innings.batsmen[1];
                       return nonStriker ? (
                         <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 shadow-2xs">
                           <span className="text-[10px] text-slate-500 font-semibold block uppercase">Non-Striker</span>
-                          <span className="font-bold text-slate-900 truncate block">{nonStriker.name}</span>
+                          <span className="font-bold text-slate-900 truncate block">{shortPlayerName(nonStriker.name)}</span>
                           <span className="font-mono text-slate-600 text-[11px]">
                             {nonStriker.runs} ({nonStriker.balls}b) · {nonStriker.fours} 4s, {nonStriker.sixes} 6s
                           </span>
@@ -293,7 +296,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                       return bowler ? (
                         <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 shadow-2xs">
                           <span className="text-[10px] text-slate-500 font-semibold block uppercase">Bowler</span>
-                          <span className="font-bold text-slate-900 truncate block">{bowler.name}</span>
+                          <span className="font-bold text-slate-900 truncate block">{shortPlayerName(bowler.name)}</span>
                           <span className="font-mono text-slate-600 text-[11px]">
                             {bowler.wickets}/{bowler.runsConceded} ({formatOvers(bowler.legalBalls)} ov) · Econ {bowler.economy.toFixed(1)}
                           </span>
@@ -346,13 +349,19 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                         innings.batsmen.map((batsman) => {
                           const isAtCrease = batsman.playerId === innings.activeStrikerId || batsman.playerId === innings.activeNonStrikerId;
                           const hasBatted = batsman.balls > 0 || batsman.runs > 0 || isAtCrease || batsman.isOut;
-                          const statusText = batsman.isOut ? batsman.dismissalText || 'out' : hasBatted ? 'not out' : 'Did not bat';
+                          const statusText = batsman.isOut
+                            ? batsman.dismissalText || 'out'
+                            : batsman.dismissalText
+                            ? batsman.dismissalText
+                            : hasBatted
+                            ? 'not out'
+                            : 'Did not bat';
                           return (
                             <tr key={batsman.playerId} className="hover:bg-amber-50/15 transition-colors">
                               <td className="py-2 px-2.5 sm:px-3 truncate">
                                 <div className="truncate">
                                   <span className="font-bold text-slate-900 truncate">
-                                    {batsman.name}
+                                    {shortPlayerName(batsman.name)}
                                     {!batsman.isOut && isAtCrease && <span className="text-amber-600 ml-1 font-black">*</span>}
                                   </span>
                                   <div className="text-[10px] text-slate-400 truncate italic">
@@ -392,6 +401,25 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                       Total: {innings.totalRuns}/{innings.totalWickets} ({formatOvers(innings.legalBallsBowled)} Ov)
                     </span>
                   </div>
+                  {(() => {
+                    const battedIds = new Set([
+                      ...innings.batsmen.filter((b) => b.balls > 0 || b.isOut).map((b) => b.playerId),
+                      innings.activeStrikerId,
+                      innings.activeNonStrikerId,
+                    ].filter(Boolean));
+                    const unbatted = (battingTeam.players || []).filter((p) => !battedIds.has(p.id)).map((p) => shortPlayerName(p.name));
+                    const returnedEligible = innings.batsmen
+                      .filter((b) => !b.isOut && b.dismissalText && ['Swapped', 'Retired Hurt', 'Retired (36+)'].includes(b.dismissalText))
+                      .map((b) => `${shortPlayerName(b.name)} (${b.dismissalText})`);
+                    const yetToBatList = [...unbatted, ...returnedEligible];
+                    if (yetToBatList.length === 0) return null;
+                    return (
+                      <div className="mt-2 pt-2 border-t border-slate-200/80 text-xs flex items-start gap-3">
+                        <span className="font-bold text-slate-500 whitespace-nowrap">Yet to Bat:</span>
+                        <span className="text-slate-700 font-medium leading-relaxed">{yetToBatList.join(', ')}</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -439,7 +467,8 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                         <th className="py-2 px-1 text-right">M</th>
                         <th className="py-2 px-1 text-right">R</th>
                         <th className="py-2 px-1 text-right font-bold text-amber-700">W</th>
-                        <th className="py-2 px-2 text-right">Econ</th>
+                        <th className="py-2 px-2 text-right w-14">Econ</th>
+                        <th className="py-2 px-2 text-right w-12">Bonus</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
@@ -452,8 +481,32 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                       ) : (
                         innings.bowlers.map((bowler) => (
                           <tr key={bowler.playerId} className="hover:bg-amber-50/15 transition-colors">
-                            <td className="py-2 px-2.5 sm:px-3 font-bold text-slate-900 truncate">
-                              {bowler.name}
+                            <td className="py-2 px-2.5 sm:px-3 font-bold text-slate-900">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span>{shortPlayerName(bowler.name)}</span>
+                                {(() => {
+                                  const specialOvers = (innings as any).specialOvers || {};
+                                  const bowlerOvers = new Set(
+                                    (innings.balls || []).filter((b: any) => b.bowlerName === bowler.name).map((b: any) => b.overNumber)
+                                  );
+                                  const hasSuper = Array.from(bowlerOvers).some((ov) => specialOvers[ov as number] === 'super');
+                                  const hasFemale = Array.from(bowlerOvers).some((ov) => specialOvers[ov as number] === 'female');
+                                  return (
+                                    <>
+                                      {hasSuper && (
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[9px]">
+                                          Super Over
+                                        </span>
+                                      )}
+                                      {hasFemale && (
+                                        <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[9px]">
+                                          Female Over
+                                        </span>
+                                      )}
+                                    </>
+                                  );
+                                })()}
+                              </div>
                             </td>
                             <td className="py-2 px-1 text-right font-mono text-slate-600">
                               {formatOvers(bowler.legalBalls)}
@@ -470,6 +523,9 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                             <td className="py-2 px-2 text-right font-mono font-bold text-slate-700">
                               {bowler.economy.toFixed(2)}
                             </td>
+                            <td className="py-2 px-2 text-right font-mono text-amber-700 font-bold">
+                              {(bowler as any).bonusConceded || 0}
+                            </td>
                           </tr>
                         ))
                       )}
@@ -485,43 +541,141 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                   No deliveries recorded yet in this innings.
                 </div>
               ) : (
-                innings.balls.map((ball) => {
-                  const badgeClass = ball.isWicket
-                    ? 'bg-rose-600 text-white'
-                    : ball.runsOffBat === 6
-                    ? 'bg-amber-500 text-slate-950'
-                    : ball.runsOffBat === 4
-                    ? 'bg-emerald-600 text-white'
-                    : ball.isExtra
-                    ? 'bg-sky-100 text-sky-800 border border-sky-200'
-                    : 'bg-slate-100 text-slate-700';
-                  const badgeText = ball.isWicket
-                    ? 'W'
-                    : ball.isExtra
-                    ? `${ball.extraType?.toUpperCase()}`
-                    : `${ball.totalBallRuns}`;
-                  return (
-                    <div
-                      key={ball.id}
-                      className="flex items-start justify-between gap-3 p-2.5 rounded-xl border border-slate-200/80 bg-white text-xs"
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span className="font-mono font-bold text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
-                          {ball.overNumber}.{ball.ballInOver}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">
-                            {ball.bowlerName} <span className="text-slate-400 font-normal">to</span> {ball.strikerName}
+                (() => {
+                  const overGroups: { overNum: number; balls: typeof innings.balls }[] = [];
+                  for (const b of innings.balls) {
+                    const last = overGroups[overGroups.length - 1];
+                    if (last && last.overNum === b.overNumber) {
+                      last.balls.push(b);
+                    } else {
+                      overGroups.push({ overNum: b.overNumber, balls: [b] });
+                    }
+                  }
+                  return overGroups.map((grp) => {
+                    const overRuns = grp.balls.reduce((s, b) => s + (b.totalBallRuns || 0), 0);
+                    const overType = (innings as any).specialOvers?.[grp.overNum];
+                    const bowlerName = grp.balls[0]?.bowlerName || '';
+                    const bowlerStat = innings.bowlers?.find((bw) => bw.name === bowlerName);
+                    const outUpToOver = new Set(
+                      innings.balls.filter((b: any) => b.overNumber <= grp.overNum && b.isWicket).map((b: any) => b.strikerName)
+                    );
+                    const overStrikers = Array.from(new Set(grp.balls.map((b: any) => b.strikerName))).filter(
+                      (name) => !outUpToOver.has(name)
+                    );
+                    if (overStrikers.length < 2) {
+                      for (const b of innings.balls) {
+                        if (b.overNumber <= grp.overNum && !overStrikers.includes(b.strikerName) && !outUpToOver.has(b.strikerName)) {
+                          overStrikers.push(b.strikerName);
+                          if (overStrikers.length >= 2) break;
+                        }
+                      }
+                    }
+                    const recentStrikers = overStrikers.slice(0, 2);
+                    const activeBatters = recentStrikers.map((name) => {
+                      const upToOver = innings.balls.filter(
+                        (b: any) => b.overNumber <= grp.overNum && b.strikerName === name
+                      );
+                      const runs = upToOver.reduce((s: number, b: any) => s + (b.runsOffBat || 0), 0);
+                      const balls = upToOver.filter((b: any) => b.extraType !== 'wide').length;
+                      return { playerId: name, name, runs, balls };
+                    });
+
+                    return (
+                      <div key={`over-${grp.overNum}`} className="space-y-2">
+                        {/* Cricbuzz-style Over Summary */}
+                        <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-black text-slate-900">Over {grp.overNum + 1}</span>
+                              <span className="font-mono font-bold text-slate-600">({overRuns} runs)</span>
+                              {overType === 'super' && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                                  Super Over (×2)
+                                </span>
+                              )}
+                              {overType === 'female' && (
+                                <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[10px]">
+                                  Female Over (÷2)
+                                </span>
+                              )}
+                            </div>
+                            {bowlerStat && (
+                              <span className="font-mono text-[11px] font-bold text-slate-700">
+                                {shortPlayerName(bowlerStat.name)}: {Math.floor(bowlerStat.legalBalls / 6)}.{bowlerStat.legalBalls % 6}-{bowlerStat.maidens}-{bowlerStat.runsConceded}-{bowlerStat.wickets}
+                                {(bowlerStat as any).bonusConceded > 0 ? ` (+${(bowlerStat as any).bonusConceded} bonus)` : ''}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">{ball.commentary}</div>
+                          {activeBatters.length > 0 && (
+                            <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 font-medium">
+                              {activeBatters.map((bt) => (
+                                <span key={bt.playerId}>
+                                  {shortPlayerName(bt.name)}: <strong className="font-mono text-slate-900">{bt.runs} ({bt.balls})</strong>
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
+
+                        {grp.balls.map((ball: any) => {
+                          const badgeClass = ball.isWicket
+                            ? 'bg-rose-600 text-white'
+                            : ball.runsOffBat === 6
+                            ? 'bg-amber-500 text-slate-950'
+                            : ball.runsOffBat === 4
+                            ? 'bg-emerald-600 text-white'
+                            : ball.isExtra
+                            ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                            : 'bg-slate-100 text-slate-700';
+                          const badgeText = ball.isWicket
+                            ? ball.totalBallRuns < 0
+                              ? `W (${ball.totalBallRuns})`
+                              : 'W'
+                            : ball.isExtra
+                            ? ball.extraType === 'noball'
+                              ? ball.runsOffBat > 0
+                                ? `N+${ball.runsOffBat}`
+                                : 'N'
+                              : `${ball.extraType?.toUpperCase()}`
+                            : ball.bonusRuns && ball.bonusRuns > 0
+                            ? `${ball.runsOffBat} (+${ball.bonusRuns})`
+                            : `${ball.totalBallRuns}`;
+                          return (
+                            <div
+                              key={ball.id}
+                              className="flex items-start justify-between gap-3 p-2.5 rounded-xl border border-slate-200/80 bg-white text-xs"
+                            >
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <span className="font-mono font-bold text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
+                                  {ball.overNumber}.{ball.ballInOver}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                                    <span>{shortPlayerName(ball.bowlerName)} <span className="text-slate-400 font-normal">to</span> {shortPlayerName(ball.strikerName)}</span>
+                                    {(() => {
+                                      const st = (innings.batsmen || []).find((bt) => bt.name === ball.strikerName);
+                                      const isRet36 = st?.dismissalText === 'Retired (36+)';
+                                      const lastBallOfBatter = isRet36 && innings.balls.find((x: any) => x.strikerName === ball.strikerName)?.id === ball.id;
+                                      return lastBallOfBatter ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[9px]">
+                                          Retired (36+)
+                                        </span>
+                                      ) : null;
+                                    })()}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-0.5">{ball.commentary}</div>
+                                </div>
+                              </div>
+                              <span className={`font-mono font-black text-[11px] px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap ${badgeClass}`}>
+                                {badgeText}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
-                      <span className={`font-mono font-black text-[11px] px-2 py-0.5 rounded-md shrink-0 ${badgeClass}`}>
-                        {badgeText}
-                      </span>
-                    </div>
-                  );
-                })
+                    );
+                  });
+                })()
               )}
             </div>
           )}
@@ -531,7 +685,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
         <div className="p-3 sm:p-4 bg-slate-50/90 border-t border-slate-200/80 flex items-center justify-end text-xs text-slate-600 shrink-0">
           <div className="flex items-center justify-end space-x-3">
             <span className="truncate pr-2 text-[11px] text-slate-500 max-w-[200px] sm:max-w-xs">
-              Toss: {match.tossWinnerId ? `${match.tossWinnerId === match.teamA.id ? match.teamA.shortName || match.teamA.name : match.teamB.shortName || match.teamB.name} elected to ${match.tossDecision}` : 'Yet to be conducted'}
+              Toss: {match.tossWinnerId ? `${match.tossWinnerId === match.teamA.id ? match.teamA.name || match.teamA.name : match.teamB.name || match.teamB.name} elected to ${match.tossDecision}` : 'Yet to be conducted'}
             </span>
             <button
               type="button"

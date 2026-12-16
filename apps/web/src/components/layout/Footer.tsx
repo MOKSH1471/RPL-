@@ -35,7 +35,7 @@ export const Footer: React.FC<FooterProps> = ({ onRegisterClick, onCheckPassClic
                 Official Media
               </span>
               <FlipLink
-                href="https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MTAzMTUwNTIzMDU4ODUx?story_media_id=3882939722385675094_8604235348&rpxt=dGt5Y2RzNDgxOWp3"
+                href="https://www.instagram.com/s/aGlnaGxpZ2h0OjE4NDQ4MzUyMDU5MTc4MDc2?story_media_id=4050470135029582960_8604235348&cnvx=OHByejB5aGZtbWpn"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-slate-900 hover:text-pink-600 transition-colors text-xl sm:text-2xl lg:text-[1.65rem] xl:text-3xl font-extrabold tracking-tight"

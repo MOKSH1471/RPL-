@@ -254,6 +254,7 @@ export async function getAllMatches() {
       stage: r.stage,
       venue: r.venue,
       oversPerSide: r.overs_per_side,
+      scheduledAt: r.scheduled_at || null,
       teamA,
       teamB,
       tossWinnerId: r.toss_winner_id,
@@ -327,7 +328,12 @@ export async function updateMatch(id, m) {
       result_summary = ?,
       innings1 = ?,
       innings2 = ?,
-      overs_per_side = ?
+      overs_per_side = ?,
+      scheduled_at = COALESCE(?, scheduled_at),
+      toss_winner_id = COALESCE(?, toss_winner_id),
+      toss_decision = COALESCE(?, toss_decision),
+      stage = COALESCE(?, stage),
+      match_number = COALESCE(?, match_number)
      WHERE id = ?`,
     [
       m.status || 'live',
@@ -338,6 +344,11 @@ export async function updateMatch(id, m) {
       JSON.stringify(m.innings1 || {}),
       m.innings2 ? JSON.stringify(m.innings2) : null,
       m.oversPerSide || 10,
+      m.scheduledAt || null,
+      m.tossWinnerId || null,
+      m.tossDecision || null,
+      m.stage || null,
+      m.matchNumber ?? null,
       id,
     ]
   );

@@ -148,7 +148,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
   const openEditTeamModal = (team: CricketTeam) => {
     setEditingTeamId(team.id);
     setNewTeamName(team.name || '');
-    setNewTeamShortName(team.shortName || '');
+    setNewTeamShortName(team.name || '');
     setNewTeamLogoUrl(team.logoUrl || '');
     setNewTeamTotalPurse(team.totalPurse !== undefined && team.totalPurse !== null ? String(team.totalPurse) : '');
     setNewTeamGroupName(team.groupName || '');
@@ -1106,7 +1106,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
         rows.push([
           '-',
           team.name,
-          team.shortName,
+          team.name,
           sportLabel,
           leagueLabel,
           '(No Players Assigned)',
@@ -1134,7 +1134,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
           rows.push([
             String(srNo),
             team.name,
-            team.shortName,
+            team.name,
             sportLabel,
             leagueLabel,
             player.name,
@@ -2025,7 +2025,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                                         if (!q) return true;
                                         return (
                                           t.name.toLowerCase().includes(q) ||
-                                          (t.shortName && t.shortName.toLowerCase().includes(q))
+                                          (t.name && t.name.toLowerCase().includes(q))
                                         );
                                       })
                                       .map((t) => (
@@ -2158,7 +2158,7 @@ export function AdminTeamMakerTab({ registrations, loading = false, onRefresh, i
                   >
                     <div className="flex items-center space-x-2.5 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-black/20 backdrop-blur-xs flex items-center justify-center font-extrabold text-xs text-white border border-white/20 shrink-0 overflow-hidden relative">
-                        <span>{team.shortName || team.name.substring(0, 2).toUpperCase()}</span>
+                        <span>{team.name || team.name.substring(0, 2).toUpperCase()}</span>
                         {team.logoUrl && (
                           <img
                             src={getDriveDirectImageUrl(team.logoUrl)}

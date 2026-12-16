@@ -65,6 +65,11 @@ interface ScorerPageProps {
   initialView?: 'scoring' | 'hub' | 'wizard';
 }
 
+const shortPlayerName = (n: string) => {
+  const p = String(n || '').trim().split(/\s+/);
+  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+};
+
 export const ScorerPage: React.FC<ScorerPageProps> = ({
   onBackToHome,
   isScorecardAdmin = false,
@@ -264,7 +269,10 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     currentInnings.batsmen.some((b) => b.playerId === p.id && b.isRetiredAt36 && !b.isOut)
   );
   // Retired-at-36 batters can return only once all other batters are out/unavailable
-  const availableBatsmen = freshBatsmen.length > 0 ? freshBatsmen : retiredAt36Players;
+  const availableBatsmen = (freshBatsmen.length > 0 ? freshBatsmen : retiredAt36Players).filter((p) => {
+    const stat = currentInnings?.batsmen?.find((b) => b.playerId === p.id);
+    return !stat?.isOut;
+  });
 
   const currentOverNumberUI = Math.floor(currentInnings.legalBallsBowled / 6);
   const currentOverType: OverSpecialType =
@@ -272,6 +280,14 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
   const usedFemaleOverEntry = Object.entries(currentInnings.specialOvers || {}).find(
     ([ov, t]) => t === 'female' && Number(ov) !== currentOverNumberUI
   );
+
+  useEffect(() => {
+    if (!currentInnings || currentInnings.currentOverBalls.length > 0 || usedFemaleOverEntry) return;
+    const bowlerGender = (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase();
+    if (bowlerGender === 'female' && currentOverType === 'normal') {
+      handleSetCurrentOverType('female');
+    }
+  }, [activeBowler?.playerId, currentOverNumberUI]);
   const usedSuperOverEntry = Object.entries(currentInnings.specialOvers || {}).find(
     ([ov, t]) => t === 'super' && Number(ov) !== currentOverNumberUI
   );
@@ -351,7 +367,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       if (outgoingId && outgoingId !== playerId) {
         updatedBatsmen = updatedBatsmen.map((b) =>
           b.playerId === outgoingId && !b.isOut && !b.isRetiredAt36
-            ? { ...b, isRetiredAt36: true, isStriker: false, dismissalText: 'Retired Hurt' }
+            ? { ...b, isRetiredAt36: true, isStriker: false, dismissalText: 'Swapped' }
             : b
         );
       }
@@ -455,9 +471,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       const ballInCurrentOver = inn.currentOverBalls.length + 1;
       const overType = inn.specialOvers?.[currentOverNumber] || 'normal';
       const strikerPlayer = battingTeam.players.find((p) => p.id === inn.activeStrikerId);
-      const isFemaleStriker = (strikerPlayer?.gender || '').toLowerCase() === 'female';
+      const isFemaleStriker = ['female', 'f'].includes((strikerPlayer?.gender || '').toLowerCase());
       const bowlerPlayer = bowlingTeam.players.find((p) => p.id === inn.activeBowlerId);
-      const isFemaleBowler = (bowlerPlayer?.gender || '').toLowerCase() === 'female';
+      const isFemaleBowler = ['female', 'f'].includes((bowlerPlayer?.gender || '').toLowerCase());
       const isMaleToFemale = !isFemaleBowler && isFemaleStriker;
       const runMultiplier = isBatTouch
         ? 1
@@ -468,7 +484,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         : 1;
       const effectiveRunsOffBat = runsOffBat * runMultiplier;
       const effectiveExtraRuns = extraRuns * runMultiplier;
-      const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns;
+      const m2fBatTouch = isMaleToFemale && !isBatTouch && runsOffBat > 0 ? 1 : 0;
+      const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns + m2fBatTouch;
 
       // Factual delivery log description
       let logText = '';
@@ -510,6 +527,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         nonStrikerId: inn.activeNonStrikerId,
         nonStrikerName: nonStriker?.name || 'Non-Striker',
         runsOffBat,
+        bonusRuns: (overType === 'super' || isMaleToFemale ? (!isBatTouch ? runsOffBat : 0) : 0) + m2fBatTouch,
         isExtra,
         extraType,
         extraRuns,
@@ -529,7 +547,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         inn.totalWickets += 1;
         if (overType === 'female' || overType === 'super') {
           const outPlayer = battingTeam.players.find((p) => p.id === (dismissedPlayerId || inn.activeStrikerId));
-          const isOutWoman = (outPlayer?.gender || '').toLowerCase() === 'female';
+          const isOutWoman = ['female', 'f'].includes((outPlayer?.gender || '').toLowerCase());
           const wicketPenalty = calculateSpecialOverAdjustment({
             overType,
             runsScored: 0,
@@ -537,9 +555,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             womanWickets: isOutWoman ? 1 : 0,
           });
           if (wicketPenalty !== 0) {
-            inn.totalRuns = Math.max(0, inn.totalRuns + wicketPenalty);
+            inn.totalRuns = inn.totalRuns + wicketPenalty;
+            ballEvent.totalBallRuns += wicketPenalty;
             ballEvent.specialOverAdjustment = wicketPenalty;
-            ballEvent.commentary += ` [${overType === 'female' ? 'FEMALE' : 'SUPER'} OVER WKT: ${wicketPenalty}]`;
           }
         }
       }
@@ -548,7 +566,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       // Extras Breakdown
       inn.extras = { ...inn.extras };
       const hasBonusDoubling = !isBatTouch && (overType === 'super' || isMaleToFemale);
-      const superOverBatBonus = hasBonusDoubling ? runsOffBat : 0;
+      const maleToFemaleBatTouchBonus = isMaleToFemale && !isBatTouch && runsOffBat > 0 ? 1 : 0;
+      const superOverBatBonus = (hasBonusDoubling ? runsOffBat : 0) + maleToFemaleBatTouchBonus;
       if (extraType === 'wide') inn.extras.wides += effectiveExtraRuns;
       if (extraType === 'noball') inn.extras.noballs += effectiveExtraRuns;
       if (extraType === 'bye') inn.extras.byes += effectiveExtraRuns;
@@ -687,8 +706,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       if (bowlerIdx !== -1) {
         const b = { ...updatedBowlers[bowlerIdx] };
         if (isLegalDelivery) b.legalBalls += 1;
-        const bowlerRuns = effectiveRunsOffBat + (['wide', 'noball'].includes(extraType) ? effectiveExtraRuns : 0);
+        const bowlerRuns =
+          (hasBonusDoubling ? runsOffBat : effectiveRunsOffBat) +
+          (['wide', 'noball'].includes(extraType) ? effectiveExtraRuns : 0);
         b.runsConceded += bowlerRuns;
+        b.bonusConceded = (b.bonusConceded || 0) + superOverBatBonus;
         if (isWicket && wicketType !== 'run_out' && wicketType !== 'retired_hurt') b.wickets += 1;
         if (extraType === 'wide') b.wides += 1;
         if (extraType === 'noball') b.noballs += 1;
@@ -740,6 +762,21 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         });
 
         // Reset current over ball indicators
+        if (overType === 'female') {
+          if (inn.totalRuns % 1 !== 0) inn.totalRuns = Math.ceil(inn.totalRuns);
+          inn.batsmen = inn.batsmen.map((bt) =>
+            bt.runs % 1 !== 0 ? { ...bt, runs: Math.ceil(bt.runs) } : bt
+          );
+          inn.bowlers = inn.bowlers.map((bw) => {
+            if (bw.runsConceded % 1 === 0) return bw;
+            const rounded = Math.ceil(bw.runsConceded);
+            return {
+              ...bw,
+              runsConceded: rounded,
+              economy: bw.legalBalls > 0 ? (rounded / bw.legalBalls) * 6 : 0,
+            };
+          });
+        }
         inn.currentOverBalls = [];
 
         // Prompt bowler selection only if overs remain in the innings
@@ -834,7 +871,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       const effectiveUndoExtraRuns = lastBall.extraRuns * undoMultiplier;
 
       // 1. Revert Innings Totals
-      inn.totalRuns = Math.max(0, inn.totalRuns - lastBall.totalBallRuns - (lastBall.specialOverAdjustment || 0));
+      inn.totalRuns = inn.totalRuns - lastBall.totalBallRuns;
       if (lastBall.isWicket) inn.totalWickets = Math.max(0, inn.totalWickets - 1);
       if (lastBall.isLegalDelivery) inn.legalBallsBowled = Math.max(0, inn.legalBallsBowled - 1);
       inn.isCompleted = false;
@@ -842,7 +879,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       // 2. Revert Extras
       inn.extras = { ...inn.extras };
       const undoHasBonusDoubling = !isUndoBatTouch && (undoOverType === 'super' || isUndoMaleToFemale);
-      const undoSuperOverBatBonus = undoHasBonusDoubling ? lastBall.runsOffBat : 0;
+      const undoMaleToFemaleBatTouchBonus = isUndoMaleToFemale && !isUndoBatTouch && lastBall.runsOffBat > 0 ? 1 : 0;
+      const undoSuperOverBatBonus = (undoHasBonusDoubling ? lastBall.runsOffBat : 0) + undoMaleToFemaleBatTouchBonus;
       if (lastBall.isExtra) {
         if (lastBall.extraType === 'wide') inn.extras.wides = Math.max(0, inn.extras.wides - effectiveUndoExtraRuns);
         if (lastBall.extraType === 'noball') inn.extras.noballs = Math.max(0, inn.extras.noballs - effectiveUndoExtraRuns);
@@ -927,9 +965,10 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         const b = { ...updatedBowlers[bowlerIdx] };
         if (lastBall.isLegalDelivery) b.legalBalls = Math.max(0, b.legalBalls - 1);
         const bowlerRuns =
-          effectiveUndoRunsOffBat +
+          (undoHasBonusDoubling ? lastBall.runsOffBat : effectiveUndoRunsOffBat) +
           (['wide', 'noball'].includes(lastBall.extraType) ? effectiveUndoExtraRuns : 0);
         b.runsConceded = Math.max(0, b.runsConceded - bowlerRuns);
+        b.bonusConceded = Math.max(0, (b.bonusConceded || 0) - undoSuperOverBatBonus);
         if (lastBall.isWicket && lastBall.wicketType !== 'run_out') {
           b.wickets = Math.max(0, b.wickets - 1);
         }
@@ -1380,9 +1419,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                       {match.resultSummary || 'Match Finished'}
                     </h2>
                     <p className="text-xs text-slate-600 font-medium mt-0.5">
-                      {match.teamA.shortName}: {match.innings1.totalRuns}/{match.innings1.totalWickets} ({formatOvers(match.innings1.legalBallsBowled)} ov)
+                      {match.teamA.name}: {match.innings1.totalRuns}/{match.innings1.totalWickets} ({formatOvers(match.innings1.legalBallsBowled)} ov)
                       {match.innings2 && (
-                        <> • {match.teamB.shortName}: {match.innings2.totalRuns}/{match.innings2.totalWickets} ({formatOvers(match.innings2.legalBallsBowled)} ov)</>
+                        <> • {match.teamB.name}: {match.innings2.totalRuns}/{match.innings2.totalWickets} ({formatOvers(match.innings2.legalBallsBowled)} ov)</>
                       )}
                     </p>
                   </div>
@@ -1490,6 +1529,22 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                   <span className="font-extrabold text-slate-800">
                     Over {currentOverNumberUI + 1} Type:
                   </span>
+                  {currentOverType === 'super' && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[10px]">
+                      Super Over Active (×2, -5/wkt)
+                    </span>
+                  )}
+                  {currentOverType === 'female' && (
+                    <span className="px-2 py-0.5 rounded-md bg-pink-100 border border-pink-300 text-pink-900 font-bold text-[10px]">
+                      Female Over Active (÷2, -5/male wkt)
+                    </span>
+                  )}
+                  {(battingTeam.players.find((p) => p.id === striker?.playerId)?.gender || '').toLowerCase() === 'female' &&
+                    (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase() !== 'female' && (
+                    <span className="px-2 py-0.5 rounded-md bg-purple-100 border border-purple-300 text-purple-900 font-bold text-[10px]">
+                      Male → Female Rules Active (×2 + 1 Bat Touch)
+                    </span>
+                  )}
                   {currentInnings.currentOverBalls.length > 0 && (
                     <span className="text-[11px] text-slate-400 font-medium">
                       (Locked once over starts)
@@ -1511,14 +1566,30 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                   </button>
                   <button
                     type="button"
-                    disabled={currentInnings.currentOverBalls.length > 0 || Boolean(usedFemaleOverEntry)}
+                    disabled={
+                      currentInnings.currentOverBalls.length > 0 ||
+                      Boolean(usedFemaleOverEntry) ||
+                      (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase() !== 'female'
+                    }
                     onClick={() => handleSetCurrentOverType('female')}
-                    title={usedFemaleOverEntry ? `Female Over already used in Over ${Number(usedFemaleOverEntry[0]) + 1}` : 'Halves runs & -5 per man wicket'}
+                    title={
+                      (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase() !== 'female'
+                        ? 'Female Over is only available when a female player is bowling'
+                        : usedFemaleOverEntry
+                        ? `Female Over already used in Over ${Number(usedFemaleOverEntry[0]) + 1}`
+                        : 'Halves runs & -5 per man wicket'
+                    }
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                       currentOverType === 'female'
                         ? 'bg-pink-600 text-white border-pink-600'
                         : 'bg-pink-50 text-pink-800 border-pink-200 hover:bg-pink-100'
-                    } ${currentInnings.currentOverBalls.length > 0 || usedFemaleOverEntry ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                    } ${
+                      currentInnings.currentOverBalls.length > 0 ||
+                      usedFemaleOverEntry ||
+                      (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase() !== 'female'
+                        ? 'opacity-50 cursor-not-allowed'
+                        : 'cursor-pointer'
+                    }`}
                   >
                     Female Over (÷2){usedFemaleOverEntry ? ` • Used Ov ${Number(usedFemaleOverEntry[0]) + 1}` : ''}
                   </button>
@@ -1683,26 +1754,121 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 No deliveries recorded yet.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 text-xs">
-                {currentInnings.balls.map((b) => (
-                  <div key={b.id} className="py-2.5 flex items-center justify-between">
-                    <div className="flex items-center space-x-2.5">
-                      <span className="font-mono font-bold text-slate-400 w-10">
-                        {b.overNumber}.{b.ballInOver}
-                      </span>
-                      <span className="font-semibold text-slate-800">
-                        {b.bowlerName} to {b.strikerName}
-                      </span>
-                    </div>
+              <div className="space-y-3 text-xs">
+                {(() => {
+                  const overGroups: { overNum: number; balls: typeof currentInnings.balls }[] = [];
+                  for (const b of currentInnings.balls) {
+                    const last = overGroups[overGroups.length - 1];
+                    if (last && last.overNum === b.overNumber) {
+                      last.balls.push(b);
+                    } else {
+                      overGroups.push({ overNum: b.overNumber, balls: [b] });
+                    }
+                  }
+                  return overGroups.map((grp) => {
+                    const overRuns = grp.balls.reduce((s, b) => s + (b.totalBallRuns || 0), 0);
+                    const overType = (currentInnings as any).specialOvers?.[grp.overNum];
+                    const bowlerName = grp.balls[0]?.bowlerName || '';
+                    const bowlerStat = currentInnings.bowlers?.find((bw) => bw.name === bowlerName);
+                    const outUpToOver = new Set(
+                      currentInnings.balls.filter((b: any) => b.overNumber <= grp.overNum && b.isWicket).map((b: any) => b.strikerName)
+                    );
+                    const overStrikers = Array.from(new Set(grp.balls.map((b: any) => b.strikerName))).filter(
+                      (name) => !outUpToOver.has(name)
+                    );
+                    if (overStrikers.length < 2) {
+                      for (const b of currentInnings.balls) {
+                        if (b.overNumber <= grp.overNum && !overStrikers.includes(b.strikerName) && !outUpToOver.has(b.strikerName)) {
+                          overStrikers.push(b.strikerName);
+                          if (overStrikers.length >= 2) break;
+                        }
+                      }
+                    }
+                    const recentStrikers = overStrikers.slice(0, 2);
+                    const activeBatters = recentStrikers.map((name) => {
+                      const upToOver = currentInnings.balls.filter(
+                        (b: any) => b.overNumber <= grp.overNum && b.strikerName === name
+                      );
+                      const runs = upToOver.reduce((s: number, b: any) => s + (b.runsOffBat || 0), 0);
+                      const balls = upToOver.filter((b: any) => b.extraType !== 'wide').length;
+                      return { playerId: name, name, runs, balls };
+                    });
 
-                    <div className="flex items-center space-x-2">
-                      <span className="text-slate-600 font-medium">{b.commentary}</span>
-                      <span className="px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-slate-100 text-slate-800">
-                        +{b.totalBallRuns}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                    return (
+                      <div key={`audit-over-${grp.overNum}`} className="space-y-1">
+                        <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-200 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-black text-slate-900">Over {grp.overNum + 1}</span>
+                              <span className="font-mono font-bold text-slate-600">({overRuns} runs)</span>
+                              {overType === 'super' && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                                  Super Over (×2)
+                                </span>
+                              )}
+                              {overType === 'female' && (
+                                <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[10px]">
+                                  Female Over (÷2)
+                                </span>
+                              )}
+                            </div>
+                            {bowlerStat && (
+                              <span className="font-mono text-[11px] font-bold text-slate-700">
+                                {shortPlayerName(bowlerStat.name)}: {Math.floor(bowlerStat.legalBalls / 6)}.{bowlerStat.legalBalls % 6}-{bowlerStat.maidens}-{bowlerStat.runsConceded}-{bowlerStat.wickets}
+                                {(bowlerStat as any).bonusConceded > 0 ? ` (+${(bowlerStat as any).bonusConceded} bonus)` : ''}
+                              </span>
+                            )}
+                          </div>
+                          {activeBatters.length > 0 && (
+                            <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 font-medium">
+                              {activeBatters.map((bt) => (
+                                <span key={bt.playerId}>
+                                  {shortPlayerName(bt.name)}: <strong className="font-mono text-slate-900">{bt.runs} ({bt.balls})</strong>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="divide-y divide-slate-100">
+                          {grp.balls.map((b: any) => (
+                            <div key={b.id} className="py-2.5 flex items-center justify-between">
+                              <div className="flex items-center space-x-2.5">
+                                <span className="font-mono font-bold text-slate-400 w-10">
+                                  {b.overNumber}.{b.ballInOver}
+                                </span>
+                                <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                                  <span>{shortPlayerName(b.bowlerName)} to {shortPlayerName(b.strikerName)}</span>
+                                  {(() => {
+                                    const st = (currentInnings.batsmen || []).find((bt) => bt.name === b.strikerName);
+                                    const isRet36 = st?.dismissalText === 'Retired (36+)';
+                                    const lastBallOfBatter = isRet36 && currentInnings.balls.find((x: any) => x.strikerName === b.strikerName)?.id === b.id;
+                                    return lastBallOfBatter ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[9px]">
+                                        Retired (36+)
+                                      </span>
+                                    ) : null;
+                                  })()}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center space-x-2">
+                                <span className="text-slate-600 font-medium">{b.commentary}</span>
+                                <span className="px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-slate-100 text-slate-800 whitespace-nowrap">
+                                  {b.bonusRuns && b.bonusRuns > 0
+                                    ? `${b.runsOffBat} (+${b.bonusRuns})`
+                                    : b.totalBallRuns < 0
+                                    ? `${b.totalBallRuns}`
+                                    : `+${b.totalBallRuns}`}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
               </div>
             )}
           </div>

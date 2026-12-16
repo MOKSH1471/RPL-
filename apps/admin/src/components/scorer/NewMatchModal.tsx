@@ -25,9 +25,9 @@ export const NewMatchModal: React.FC<NewMatchModalProps> = ({
   isScorecardAdmin = false,
 }) => {
   const [teamAName, setTeamAName] = useState(currentMatch?.teamA.name || 'Team 1');
-  const [teamAShort, setTeamAShort] = useState(currentMatch?.teamA.shortName || 'T1');
+  const [teamAShort, setTeamAShort] = useState(currentMatch?.teamA.name || 'T1');
   const [teamBName, setTeamBName] = useState(currentMatch?.teamB.name || 'Team 2');
-  const [teamBShort, setTeamBShort] = useState(currentMatch?.teamB.shortName || 'T2');
+  const [teamBShort, setTeamBShort] = useState(currentMatch?.teamB.name || 'T2');
   const [overs, setOvers] = useState<number>(currentMatch?.oversPerSide || 10);
   const [venue, setVenue] = useState(currentMatch?.venue || 'RPL Main Stadium');
   const [tossDecision, setTossDecision] = useState<'bat' | 'bowl'>(currentMatch?.tossDecision || 'bat');
@@ -37,9 +37,9 @@ export const NewMatchModal: React.FC<NewMatchModalProps> = ({
   useEffect(() => {
     if (currentMatch) {
       setTeamAName(currentMatch.teamA.name);
-      setTeamAShort(currentMatch.teamA.shortName);
+      setTeamAShort(currentMatch.teamA.name);
       setTeamBName(currentMatch.teamB.name);
-      setTeamBShort(currentMatch.teamB.shortName);
+      setTeamBShort(currentMatch.teamB.name);
       setOvers(currentMatch.oversPerSide || 10);
       setVenue(currentMatch.venue || 'RPL Main Stadium');
       setTossDecision(currentMatch.tossDecision || 'bat');
@@ -77,9 +77,9 @@ export const NewMatchModal: React.FC<NewMatchModalProps> = ({
     } else {
       const initial = createInitialMatch();
       initial.teamA.name = teamAName;
-      initial.teamA.shortName = teamAShort;
+      initial.teamA.name = teamAShort;
       initial.teamB.name = teamBName;
-      initial.teamB.shortName = teamBShort;
+      initial.teamB.name = teamBShort;
       initial.oversPerSide = overs;
       initial.venue = venue;
       initial.tossDecision = tossDecision;

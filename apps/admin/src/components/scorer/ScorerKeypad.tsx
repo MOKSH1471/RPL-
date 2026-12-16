@@ -32,38 +32,8 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
           Innings Concluded (All Overs Bowled or All Out). Switch innings or finish match above.
         </div>
       )}
-      {isMaleToFemale && onBatTouch && !disabled && (
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-pink-50 border border-pink-200">
-          <span className="text-[11px] font-bold text-pink-900">
-            Male → Female: Runs are ×2 • Bat touch = +1 run
-          </span>
-          <button
-            type="button"
-            onClick={() => setActiveExtraModal(activeExtraModal === 'battouch' ? 'none' : 'battouch')}
-            className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs cursor-pointer transition-colors"
-          >
-            Bat Touch (+1)
-          </button>
-        </div>
-      )}
-      {activeExtraModal === 'battouch' && onBatTouch && (
-        <div className="p-2.5 bg-pink-50 border border-pink-200 rounded-xl space-y-1.5 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between text-[11px] font-bold text-pink-950">
-            <span>Bat Touch — Select runs:</span>
-            <button type="button" onClick={() => setActiveExtraModal('none')} className="text-pink-600 hover:text-pink-900 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
-          </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-bold text-xs">
-            <button type="button" onClick={() => { onBatTouch(0); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">Bat Touch (1)</button>
-            <button type="button" onClick={() => { onBatTouch(1); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+1 Run (2)</button>
-            <button type="button" onClick={() => { onBatTouch(2); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+2 Runs (3)</button>
-            <button type="button" onClick={() => { onBatTouch(3); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+3 Runs (4)</button>
-            <button type="button" onClick={() => { onBatTouch(5); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+5 Runs (6)</button>
-            <button type="button" onClick={() => { onBatTouch(6); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-pink-200 hover:bg-pink-100 text-pink-950 cursor-pointer">+6 Runs (7)</button>
-          </div>
-        </div>
-      )}
       {/* ── Row 1: Standard Runs (Primary Keypad) ── */}
-      <div className="grid grid-cols-6 gap-2">
+      <div className="grid grid-cols-7 gap-2">
         {/* 0 (Dot) */}
         <button
           type="button"
@@ -128,6 +98,18 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
         >
           <span>6</span>
           <span className="text-[9px] uppercase font-extrabold tracking-wider text-purple-100 -mt-0.5">Six</span>
+        </button>
+
+        {/* Bat Touch (1 run, Male->Female only) */}
+        <button
+          type="button"
+          disabled={disabled || !isMaleToFemale || !onBatTouch}
+          onClick={() => onBatTouch && onBatTouch(0)}
+          className="h-14 sm:h-16 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-mono font-bold text-lg border border-pink-700 flex flex-col items-center justify-center cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs"
+          title="Bat Touch (1 run) — enabled only when a male bowler bowls to a female batter"
+        >
+          <span>+1</span>
+          <span className="text-[9px] uppercase font-extrabold tracking-wider text-pink-100 -mt-0.5">Bat Touch</span>
         </button>
       </div>
 

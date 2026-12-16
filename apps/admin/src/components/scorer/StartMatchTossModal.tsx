@@ -71,12 +71,12 @@ export const StartMatchTossModal: React.FC<StartMatchTossModalProps> = ({
     }
 
     const sPlayer = batTeam.players.find((p) => p.id === strikerId) ||
-      batTeam.players[0] || { id: 'p-1', name: `${batTeam.shortName} Batter 1`, role: 'Batter' as const };
+      batTeam.players[0] || { id: 'p-1', name: `${batTeam.name} Batter 1`, role: 'Batter' as const };
     const nsPlayer = batTeam.players.find((p) => p.id === nonStrikerId) ||
-      batTeam.players[1] || { id: 'p-2', name: `${batTeam.shortName} Batter 2`, role: 'Batter' as const };
+      batTeam.players[1] || { id: 'p-2', name: `${batTeam.name} Batter 2`, role: 'Batter' as const };
     const bPlayer = bowlTeam.players.find((p) => p.id === bowlerId) ||
       bowlTeam.players[bowlTeam.players.length - 1] ||
-      bowlTeam.players[0] || { id: 'b-1', name: `${bowlTeam.shortName} Bowler 1`, role: 'Bowler' as const };
+      bowlTeam.players[0] || { id: 'b-1', name: `${bowlTeam.name} Bowler 1`, role: 'Bowler' as const };
 
     const initBatsmen: LiveBatsman[] = [
       {
@@ -206,7 +206,7 @@ export const StartMatchTossModal: React.FC<StartMatchTossModalProps> = ({
                       }`}
                     >
                       <div className="text-xs truncate">{t.name}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{t.shortName}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{t.name}</div>
                     </button>
                   );
                 })}
@@ -242,7 +242,7 @@ export const StartMatchTossModal: React.FC<StartMatchTossModalProps> = ({
             {/* Opening Batters & Bowler */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="text-[11px] font-extrabold text-slate-700">
-                3. Openers ({batTeam.shortName} batting • {bowlTeam.shortName} bowling)
+                3. Openers ({batTeam.name} batting • {bowlTeam.name} bowling)
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>

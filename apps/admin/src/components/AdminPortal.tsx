@@ -65,6 +65,8 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
   // Compute initial active tab
   const getInitialTab = (): 'dashboard' | 'registrations' | 'accommodation' | 'transactions' | 'exports' | 'teams' | 'scorer' | 'feedback' => {
     if (isScorerOnly) return 'scorer';
+    const saved = localStorage.getItem('rpl_admin_active_tab');
+    if (saved) return saved as any;
     if (canViewDashboard) return 'dashboard';
     if (canViewRegistrations) return 'registrations';
     if (canViewAccommodation) return 'accommodation';
@@ -76,7 +78,11 @@ export function AdminPortal({ currentUser, onLogout }: AdminPortalProps) {
     return 'dashboard';
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'registrations' | 'accommodation' | 'transactions' | 'exports' | 'teams' | 'stats' | 'scorer' | 'feedback' | 'rules'>(getInitialTab);
+  const [activeTab, setActiveTabState] = useState<'dashboard' | 'registrations' | 'accommodation' | 'transactions' | 'exports' | 'teams' | 'stats' | 'scorer' | 'feedback' | 'rules'>(getInitialTab);
+  const setActiveTab = (tab: typeof activeTab) => {
+    localStorage.setItem('rpl_admin_active_tab', tab);
+    setActiveTabState(tab);
+  };
   const [stats, setStats] = useState<any>(null);
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [accommodationList, setAccommodationList] = useState<any[]>([]);

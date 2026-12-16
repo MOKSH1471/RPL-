@@ -25,6 +25,8 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
   const [stage, setStage] = useState<string>('League Match');
   const [venue, setVenue] = useState<string>('');
   const [oversPerSide, setOversPerSide] = useState<number>(6);
+  const [tossWinnerId, setTossWinnerId] = useState<string>(match?.tossWinnerId || '');
+  const [tossDecision, setTossDecision] = useState<'bat' | 'bowl'>(match?.tossDecision || 'bat');
   const [scheduledAt, setScheduledAt] = useState<string>('');
   const [allTeams, setAllTeams] = useState<CricketTeam[]>([]);
   const [teamAId, setTeamAId] = useState<string>('');
@@ -35,7 +37,9 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
   useEffect(() => {
     if (!match) return;
     setMatchNumber(match.matchNumber);
-    setStage(match.stage || 'League Match');
+    setStage(match.stage || 'League Stage');
+    setTossWinnerId(match.tossWinnerId || '');
+    setTossDecision(match.tossDecision || 'bat');
     setVenue(match.venue || '');
     setOversPerSide(match.oversPerSide || 6);
     setScheduledAt(
@@ -83,6 +87,8 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
       venue: venue.trim() || match.venue,
       oversPerSide: Math.max(1, Math.min(50, Number(oversPerSide) || 6)),
       scheduledAt: scheduledAt || undefined,
+      tossWinnerId: tossWinnerId || undefined,
+      tossDecision: tossWinnerId ? tossDecision : undefined,
       teamA: nextTeamA,
       teamB: nextTeamB,
       ...(canEditTeams
@@ -166,24 +172,46 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
                 <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
                   Stage
                 </label>
-                <input
-                  type="text"
+                <select
                   value={stage}
                   onChange={(e) => setStage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
-                />
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs bg-white"
+                >
+                  <option value="League Stage">League Stage</option>
+                  <option value="Knockout Stage">Knockout Stage</option>
+                </select>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                  Venue
-                </label>
-                <input
-                  type="text"
-                  value={venue}
-                  onChange={(e) => setVenue(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                      Toss Winner
+                    </label>
+                    <select
+                      value={tossWinnerId}
+                      onChange={(e) => setTossWinnerId(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-300 font-semibold text-xs bg-white"
+                    >
+                      <option value="">Not Decided</option>
+                      <option value={match.teamA.id}>{match.teamA.name}</option>
+                      <option value={match.teamB.id}>{match.teamB.name}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                      Toss Decision
+                    </label>
+                    <select
+                      value={tossDecision}
+                      onChange={(e) => setTossDecision(e.target.value as 'bat' | 'bowl')}
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-300 font-semibold text-xs bg-white"
+                    >
+                      <option value="bat">Bat</option>
+                      <option value="bowl">Bowl</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -200,7 +228,7 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
                   >
                     {teamPool.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name} ({t.shortName})
+                        {t.name} ({t.name})
                       </option>
                     ))}
                   </select>
@@ -216,7 +244,7 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
                   >
                     {teamPool.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name} ({t.shortName})
+                        {t.name} ({t.name})
                       </option>
                     ))}
                   </select>
