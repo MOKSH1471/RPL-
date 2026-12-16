@@ -753,7 +753,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                     const fPts = b.fours || 0;
                     const sPts = (b.sixes || 0) * 2;
                     const pts = rPts + fPts + sPts;
-                    const cur = playerPts.get(b.playerId) || { name: b.name, team: batTeamName, pts: 0, summary: [], breakdown: [] };
+                    const cur = playerPts.get(b.playerId) || { name: b.name, team: batTeamName, pts: 0, summary: [] as string[], breakdown: [] as string[] };
                     cur.pts += pts;
                     cur.summary.push(`${b.runs}(${b.balls})`);
                     cur.breakdown.push(`Batting: ${rPts} runs (+${rPts}) + ${b.fours || 0}×4s (+${fPts}) + ${b.sixes || 0}×6s (+${sPts}) = ${pts} pts`);
@@ -764,7 +764,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                     const wPts = (bw.wickets || 0) * 20;
                     const mPts = (bw.maidens || 0) * 10;
                     const pts = wPts + mPts;
-                    const cur = playerPts.get(bw.playerId) || { name: bw.name, team: bowlTeamName, pts: 0, summary: [], breakdown: [] };
+                    const cur = playerPts.get(bw.playerId) || { name: bw.name, team: bowlTeamName, pts: 0, summary: [] as string[], breakdown: [] as string[] };
                     cur.pts += pts;
                     cur.summary.push(`${bw.wickets}/${bw.runsConceded}`);
                     cur.breakdown.push(`Bowling: ${bw.wickets || 0}×wkts (+${wPts}) + ${bw.maidens || 0}×maidens (+${mPts}) = ${pts} pts`);
@@ -859,7 +859,6 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
               matches={sportMatches}
               onSelectMatch={(m) => {
                 setSelectedMatch(m);
-                setModalInitialTab('scorecard');
               }}
             />
           </div>

@@ -349,6 +349,14 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
                   ptsMap.set(bw.playerId, cur);
                 }
               }
+              for (const ball of inn.balls || []) {
+                if (ball.isWicket && ball.fielderName) {
+                  const fName = String(ball.fielderName).trim();
+                  const existing = Array.from(ptsMap.values()).find((v) => v.name === fName);
+                  if (existing) existing.pts += 10;
+                  else ptsMap.set(`fielder-${fName}`, { name: fName, pts: 10 });
+                }
+              }
             };
             addInn(match.innings1);
             addInn(match.innings2);

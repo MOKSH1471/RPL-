@@ -90,6 +90,7 @@ export interface LiveBowler {
   legalBalls: number;
   maidens: number;
   runsConceded: number;
+  bonusConceded?: number;
   wickets: number;
   economy: number;
   wides: number;
@@ -110,6 +111,7 @@ export interface BallEvent {
   nonStrikerId: string;
   nonStrikerName: string;
   runsOffBat: number;
+  bonusRuns?: number;
   isExtra: boolean;
   extraType: ExtraType;
   extraRuns: number;

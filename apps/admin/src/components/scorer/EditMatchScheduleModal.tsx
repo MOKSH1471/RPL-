@@ -87,8 +87,8 @@ export const EditMatchScheduleModal: React.FC<EditMatchScheduleModalProps> = ({
       venue: venue.trim() || match.venue,
       oversPerSide: Math.max(1, Math.min(50, Number(oversPerSide) || 6)),
       scheduledAt: scheduledAt || undefined,
-      tossWinnerId: tossWinnerId || undefined,
-      tossDecision: tossWinnerId ? tossDecision : undefined,
+      tossWinnerId: tossWinnerId || match.tossWinnerId,
+      tossDecision: tossWinnerId ? tossDecision : match.tossDecision,
       teamA: nextTeamA,
       teamB: nextTeamB,
       ...(canEditTeams

@@ -302,11 +302,6 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                             {match.teamA.players.length} players
                           </span>
                         </div>
-                        {match.status === 'completed' && match.resultSummary && (
-                          <div className="pt-1.5 border-t border-slate-200/60 text-xs font-extrabold text-emerald-700">
-                            {match.resultSummary}
-                          </div>
-                        )}
                       </div>
 
                       {/* VS Center */}
@@ -336,11 +331,6 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                             match.teamB.shortName || match.teamB.name.slice(0, 2).toUpperCase()
                           )}
                         </div>
-                        {match.status === 'completed' && match.resultSummary && (
-                          <div className="pt-1.5 border-t border-slate-200/60 text-xs font-extrabold text-emerald-700">
-                            {match.resultSummary}
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -365,9 +355,52 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                             {match.oversPerSide} Overs Per Side
                           </span>
                         </div>
-                        {match.status === 'completed' && match.resultSummary && (
-                          <div className="pt-1.5 border-t border-slate-200/60 text-xs font-extrabold text-emerald-700">
-                            {match.resultSummary}
+                        {(match.status as string) === 'completed' && match.resultSummary && (
+                          <div className="pt-1.5 border-t border-slate-200/60 space-y-0.5">
+                            <div className="text-xs font-extrabold text-emerald-700">
+                              {match.resultSummary}
+                            </div>
+                            {(() => {
+                              const ptsMap = new Map<string, { name: string; pts: number }>();
+                              const addInn = (inn: any) => {
+                                if (!inn) return;
+                                for (const b of inn.batsmen || []) {
+                                  const p = (b.runs || 0) + (b.fours || 0) + (b.sixes || 0) * 2;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(b.playerId) || { name: b.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(b.playerId, cur);
+                                  }
+                                }
+                                for (const bw of inn.bowlers || []) {
+                                  const p = (bw.wickets || 0) * 20 + (bw.maidens || 0) * 10;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(bw.playerId) || { name: bw.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(bw.playerId, cur);
+                                  }
+                                }
+                                for (const ball of inn.balls || []) {
+                                  if (ball.isWicket && ball.fielderName) {
+                                    const fName = String(ball.fielderName).trim();
+                                    const existing = Array.from(ptsMap.values()).find((v) => v.name === fName);
+                                    if (existing) existing.pts += 10;
+                                    else ptsMap.set(`fielder-${fName}`, { name: fName, pts: 10 });
+                                  }
+                                }
+                              };
+                              addInn(match.innings1);
+                              addInn(match.innings2);
+                              const mvp = Array.from(ptsMap.values()).sort((a, b) => b.pts - a.pts)[0];
+                              if (!mvp) return null;
+                              const parts = String(mvp.name || '').trim().split(/\s+/);
+                              const shortMvp = parts.length >= 3 ? `${parts[0]} ${parts[parts.length - 1]}` : mvp.name;
+                              return (
+                                <div className="text-[11px] font-bold text-amber-800">
+                                  MVP: {shortMvp} ({mvp.pts} pts)
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
                       </div>
@@ -412,9 +445,52 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                             );
                           })()}
                         </div>
-                        {match.status === 'completed' && match.resultSummary && (
-                          <div className="pt-1.5 border-t border-slate-200/60 text-xs font-extrabold text-emerald-700">
-                            {match.resultSummary}
+                        {(match.status as string) === 'completed' && match.resultSummary && (
+                          <div className="pt-1.5 border-t border-slate-200/60 space-y-0.5">
+                            <div className="text-xs font-extrabold text-emerald-700">
+                              {match.resultSummary}
+                            </div>
+                            {(() => {
+                              const ptsMap = new Map<string, { name: string; pts: number }>();
+                              const addInn = (inn: any) => {
+                                if (!inn) return;
+                                for (const b of inn.batsmen || []) {
+                                  const p = (b.runs || 0) + (b.fours || 0) + (b.sixes || 0) * 2;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(b.playerId) || { name: b.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(b.playerId, cur);
+                                  }
+                                }
+                                for (const bw of inn.bowlers || []) {
+                                  const p = (bw.wickets || 0) * 20 + (bw.maidens || 0) * 10;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(bw.playerId) || { name: bw.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(bw.playerId, cur);
+                                  }
+                                }
+                                for (const ball of inn.balls || []) {
+                                  if (ball.isWicket && ball.fielderName) {
+                                    const fName = String(ball.fielderName).trim();
+                                    const existing = Array.from(ptsMap.values()).find((v) => v.name === fName);
+                                    if (existing) existing.pts += 10;
+                                    else ptsMap.set(`fielder-${fName}`, { name: fName, pts: 10 });
+                                  }
+                                }
+                              };
+                              addInn(match.innings1);
+                              addInn(match.innings2);
+                              const mvp = Array.from(ptsMap.values()).sort((a, b) => b.pts - a.pts)[0];
+                              if (!mvp) return null;
+                              const parts = String(mvp.name || '').trim().split(/\s+/);
+                              const shortMvp = parts.length >= 3 ? `${parts[0]} ${parts[parts.length - 1]}` : mvp.name;
+                              return (
+                                <div className="text-[11px] font-bold text-amber-800">
+                                  MVP: {shortMvp} ({mvp.pts} pts)
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
                       </div>
