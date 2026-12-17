@@ -57,8 +57,9 @@ router.post('/razorpay/create-order', async (req, res) => {
     let computedFee;
 
     if (isSpectator) {
-      // 90’s Nostalgia Pass: With Stay = ₹3,000 (compulsory 3 days), Without Stay = ₹720 per day. T-Shirt optional = +₹500.
-      const spectatorBase = accomRequired === 'Yes' ? 3000 : (specDaysCount * 720);
+      // 90’s Nostalgia Pass: With Stay = ₹3,000 (compulsory 3 days), Single-Day (27 Dec) = ₹1,100, Without Stay = ₹720 per day. T-Shirt optional = +₹500.
+      const specOption = req.body.spectatorOption || regPayload.spectatorOption || cleanGeneral.spectatorOption;
+      const spectatorBase = specOption === 'single-day' ? 1100 : accomRequired === 'Yes' ? 3000 : (specDaysCount * 720);
       if (isExistingPlayer && hasPreviouslyPaid) {
         computedFee = extraTshirtCost;
       } else {
@@ -101,7 +102,9 @@ router.post('/razorpay/create-order', async (req, res) => {
         const [existingRegs] = await db.query(
           `SELECT id, full_name, email, mobile, payment_status, player_photo_url, general_details, sport_answers 
            FROM ${RPL_DB}.rpl_registrations 
-           WHERE id = ? OR mobile = ? OR mobile LIKE ? 
+           WHERE (id = ? OR mobile = ? OR mobile LIKE ?)
+             AND COALESCE(is_archived, 0) = 0
+             AND COALESCE(JSON_EXTRACT(general_details, '$.isArchived'), false) = false
            ORDER BY submitted_at DESC LIMIT 1`,
           [targetRegId || '', cleanMobile, `%${mobile10}`]
         );
@@ -142,31 +145,17 @@ router.post('/razorpay/create-order', async (req, res) => {
       targetRegId = uuidv4();
     }
 
-    // Edit Lock Guardrail: block form-edit payment orders when edits are disabled, while still allowing pending (unpaid) users to pay their saved DB fee only
+    // Edit Lock Guardrail: block form-edit payment orders for non-pending (already paid/waitlisted) registrations when edits are disabled
     if (existingReg) {
       const regSettings = await getRegistrationSettings();
       const existingStatusLower = String(existingReg.payment_status || 'pending').toLowerCase();
-      if (!regSettings.effective_allow_form_edits) {
-        if (existingStatusLower !== 'pending') {
-          return res.status(403).json({
-            success: false,
-            code: 'EDITS_DISABLED',
-            error: DEFAULT_EDITS_LOCKED_MESSAGE,
-            registrationId: targetRegId,
-          });
-        }
-        // Pending user paying while edits are locked: strictly use saved DB fee and ignore any modified form fields
-        try {
-          const prevGen = typeof existingReg.general_details === 'string'
-            ? JSON.parse(existingReg.general_details)
-            : (existingReg.general_details || {});
-          const savedFee = Number(prevGen.incrementalFee || prevGen.calculatedFee || prevGen.totalAmount || 0);
-          if (savedFee > 0) {
-            computedFee = savedFee;
-          }
-        } catch (pErr) {
-          logger.warn(`[PENDING FEE LOCK NOTICE] ${pErr.message}`);
-        }
+      if (!regSettings.effective_allow_form_edits && existingStatusLower !== 'pending') {
+        return res.status(403).json({
+          success: false,
+          code: 'EDITS_DISABLED',
+          error: DEFAULT_EDITS_LOCKED_MESSAGE,
+          registrationId: targetRegId,
+        });
       }
     }
 
@@ -887,7 +876,7 @@ router.post('/razorpay/verify-payment', async (req, res) => {
         const hasStay = isSpectator
           ? (cleanGeneralDetails.accommodationRequired === 'Yes' || cleanGeneralDetails.spectatorOption === 'with-stay')
           : (cleanGeneralDetails.accommodationRequired === 'Yes');
-        const shouldBookMeals = !isSpectator || hasStay;
+        const shouldBookMeals = !isSpectator || hasStay || cleanGeneralDetails.spectatorOption === 'single-day';
 
         if (hasStay || shouldBookMeals) {
           await processAccommodationBooking({
@@ -1094,7 +1083,7 @@ router.post('/razorpay/webhook', async (req, res) => {
                 const gd = typeof targetReg.general_details === 'string' ? JSON.parse(targetReg.general_details) : targetReg.general_details;
                 const specOpt = gd.spectatorOption;
                 const hasStay = isSpectator ? (gd.accommodationRequired === 'Yes' || specOpt === 'with-stay') : (gd.accommodationRequired === 'Yes');
-                const shouldBookMeals = !isSpectator || hasStay;
+                const shouldBookMeals = !isSpectator || hasStay || cleanGeneralDetails.spectatorOption === 'single-day';
                 if (hasStay || shouldBookMeals) {
                   await processAccommodationBooking({
                     cardno: gd.cardNo || null,
