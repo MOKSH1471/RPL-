@@ -82,9 +82,9 @@ export const ScorerHeader: React.FC<ScorerHeaderProps> = ({
               {battingTeam.name}
             </span>
             <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold border border-slate-200">
-              {battingTeam.shortName}
+              {battingTeam.name}
             </span>
-            <span className="text-xs text-slate-400 font-medium">vs {bowlingTeam.shortName}</span>
+            <span className="text-xs text-slate-400 font-medium">vs {bowlingTeam.name}</span>
           </div>
 
           <div className="flex items-baseline space-x-3 mt-1.5">

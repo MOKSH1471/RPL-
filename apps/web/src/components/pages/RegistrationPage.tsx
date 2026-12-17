@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '@/lib/api';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useForm } from 'react-hook-form';
@@ -425,7 +426,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
           if (res.effective_allow_form_edits === false) setAllowFormEdits(false);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     try {
       const hashParts = window.location.hash.split('?');
@@ -434,7 +435,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       if (mobileParam.length === 10) {
         setValue('mobileNumber', mobileParam, { shouldValidate: true });
       }
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -705,6 +706,31 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
   const isSpectator = currentRegistrationType === 'spectator';
   const currentAcc = watch('accommodationRequired');
   const currentSpectatorTshirt = watch('spectatorTshirt') || 'No';
+  const currentSpectatorOption = watch('spectatorOption');
+  const [cardResStatus, setCardResStatus] = useState<string | null>(null);
+  const currentMobileVal = watch('mobileNumber') || '';
+
+  useEffect(() => {
+    const cleanMob = String(currentMobileVal).replace(/\D/g, '').slice(-10);
+    if (cleanMob.length < 10) {
+      setCardResStatus(null);
+      return;
+    }
+    fetch(`${API_BASE_URL}/registration/card-status?mobile=${cleanMob}`)
+      .then((r) => r.json())
+      .then((d) => {
+        const status = d?.res_status ? String(d.res_status).trim().toUpperCase() : null;
+        setCardResStatus(status);
+        if (isSpectator && status !== 'PR') {
+          setValue('spectatorOption', 'single-day', { shouldValidate: true });
+          setValue('accommodationRequired', 'No', { shouldValidate: true });
+          setValue('checkInDate', '2026-12-27', { shouldValidate: true });
+          setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
+          setSpectatorDates(['2026-12-27']);
+        }
+      })
+      .catch(() => setCardResStatus(null));
+  }, [isSpectator, currentMobileVal, setValue]);
   const currentExistingFamily = watch('existingRplFamily');
 
   // Spectator is eligible for 90s Nostalgia games only if attending all 3 days (with stay or without stay)
@@ -720,7 +746,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
 
   // Ensure spectator mode defaults to full 3-day stay (25-27 Dec 2026)
   useEffect(() => {
-    if (isSpectator) {
+    if (isSpectator && currentSpectatorOption !== 'single-day') {
       if (currentAcc !== 'Yes') {
         setValue('accommodationRequired', 'Yes', { shouldValidate: true });
       }
@@ -733,7 +759,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       setValue('spectatorOption', 'with-stay', { shouldValidate: true });
       setValue('spectatorDates', ['2026-12-25', '2026-12-26', '2026-12-27'], { shouldValidate: true });
     }
-  }, [isSpectator, currentAcc, setValue]);
+  }, [isSpectator, currentAcc, currentSpectatorOption, setValue]);
 
   // Spectators do not require a photo; clear any photo in state when in spectator mode
   useEffect(() => {
@@ -754,7 +780,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
   const spectatorSelectedDaysCount = (isSpectator && currentAcc === 'No')
     ? spectatorDates.length
     : 1;
-  const spectatorBaseFee = 3000;
+  const spectatorBaseFee = currentSpectatorOption === 'single-day' ? 1100 : 3000;
   const spectatorTshirtCost = currentSpectatorTshirt === 'Yes' ? 500 : 0;
 
   // Player Registration Fee: Flat ₹3,600 for all participants (Returning RPL Family & New Players)
@@ -1648,7 +1674,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
 
     const fullData: RegistrationFormData = {
       registrationType: isSpectator ? 'spectator' : 'player',
-      spectatorOption: isSpectator ? (data.accommodationRequired === 'Yes' ? 'with-stay' : 'without-stay') : undefined,
+      spectatorOption: isSpectator ? (data.spectatorOption === 'single-day' ? 'single-day' : (data.accommodationRequired === 'Yes' ? 'with-stay' : 'without-stay')) : undefined,
       spectatorTshirt: isSpectator ? (data.spectatorTshirt || 'No') : undefined,
       spectatorDates: isSpectator ? (data.accommodationRequired === 'No' ? spectatorDates : ['2026-12-25', '2026-12-26', '2026-12-27']) : undefined,
       recipientGmail: data.recipientGmail || 'rpl@rajpremierleague.com',
@@ -1723,7 +1749,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
     // 1. Clean General Details
     const generalDetails: Record<string, any> = {
       registrationType: isSpectator ? 'spectator' : 'player',
-      spectatorOption: isSpectator ? (data.accommodationRequired === 'Yes' ? 'with-stay' : 'without-stay') : undefined,
+      spectatorOption: isSpectator ? (data.spectatorOption === 'single-day' ? 'single-day' : (data.accommodationRequired === 'Yes' ? 'with-stay' : 'without-stay')) : undefined,
       spectatorTshirt: isSpectator ? (data.spectatorTshirt || 'No') : undefined,
       spectatorDates: isSpectator && data.accommodationRequired === 'No' ? spectatorDates : undefined,
       spectatorDays: isSpectator && data.accommodationRequired === 'No' ? spectatorDates : undefined,
@@ -2240,6 +2266,58 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   <span>90’s Nostalgia Pass</span>
                 </button>
               </div>
+
+              {isSpectator && (
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-2xl w-full">
+                  <button
+                    type="button"
+                    disabled={cardResStatus !== 'PR'}
+                    onClick={() => {
+                      if (cardResStatus !== 'PR') return;
+                      setValue('spectatorOption', 'with-stay', { shouldValidate: true });
+                      setValue('accommodationRequired', 'Yes', { shouldValidate: true });
+                      setValue('checkInDate', '2026-12-25', { shouldValidate: true });
+                      setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
+                      setSpectatorDates(['2026-12-25', '2026-12-26', '2026-12-27']);
+                    }}
+                    className={`p-3 rounded-2xl border-2 text-left transition-all ${cardResStatus !== 'PR'
+                      ? 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
+                      : currentSpectatorOption !== 'single-day'
+                        ? 'border-amber-500 bg-amber-50/70 shadow-sm cursor-pointer'
+                        : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
+                      }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-xs text-slate-900">Full 90’s Nostalgia Pass</span>
+                      <span className="font-mono font-black text-xs text-amber-800">₹3,000</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {cardResStatus !== 'PR' ? 'Research Centre Residents Only • Dec 25–27' : 'Dec 25–27 • All Meals'}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setValue('spectatorOption', 'single-day', { shouldValidate: true });
+                      setValue('accommodationRequired', 'No', { shouldValidate: true });
+                      setValue('checkInDate', '2026-12-27', { shouldValidate: true });
+                      setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
+                      setSpectatorDates(['2026-12-27']);
+                    }}
+                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${currentSpectatorOption === 'single-day'
+                      ? 'border-amber-500 bg-amber-50/70 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-xs text-slate-900">Dhamakedar Super Pass</span>
+                      <span className="font-mono font-black text-xs text-amber-800">₹1,100</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">Single-day pass • Only for 27 December (No Stay)</p>
+                  </button>
+                </div>
+              )}
 
               {/* Informative notice when registration mode switching is locked on edit */}
               {isExistingPlayerRegistration && existingRegistrationType && (
@@ -3168,7 +3246,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         <span>Stay Package</span>
                       </span>
                       <span className="font-mono font-black text-amber-900 bg-amber-200/80 px-2.5 py-0.5 rounded text-[11px] border border-amber-300">
-                        With Stay (₹3,000)
+                        {currentSpectatorOption === 'single-day' ? 'No Stay (27 Dec Only)' : 'With Stay (₹3,000)'}
                       </span>
                     </div>
                   ) : (
@@ -3199,15 +3277,15 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-black uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
                             <Sparkles className="w-4 h-4 text-amber-600" />
-                            Official 90’s Nostalgia Pass with Stay • ₹3,000
+                            Official 90’s Nostalgia Pass • ₹3,000
                           </span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-200 text-amber-900 border border-amber-300">
+                          {/* <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-200 text-amber-900 border border-amber-300">
                             2N & 3D INCLUDED
-                          </span>
+                          </span> */}
                         </div>
                         <div className="text-xs text-slate-700 space-y-1.5 leading-relaxed">
                           <p className="font-semibold text-slate-900">
-                            ✓ <strong>Research Centre Accommodation:</strong> Stay arrangements for Dec 25–27, 2026.
+                            {/* ✓ <strong>Research Centre Accommodation:</strong> Stay arrangements for Dec 25–27, 2026. */}
                           </p>
                           <p className="font-semibold text-slate-900">✓ All Meals and Late night snacks Included</p>
                           <p className="font-semibold text-slate-900">✓ Free participation in 90’s Nostalgia games</p>
@@ -3253,8 +3331,8 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                 )}
               </div>
 
-              {/* Without stay date selection commented out */}
-              {false ? null : (
+              {/* Without stay date selection & spectator date selection hidden */}
+              {isSpectator ? null : (
                 <>
                   {/* Tournament Stay Dates (Minimal & Modern matching DOB) */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -4511,27 +4589,13 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     {isSpectator
                       ? (isSpectatorAll3Days
                         ? "Included with your 3-day 90’s Nostalgia Pass! Relive the golden era of classic childhood games. Select any games you'd like to participate in (all included with your pass)."
-                        : "Participation in 90’s Nostalgia games is exclusive to participants attending for all 3 days (either With Stay or 3-Day Pass).")
+                        : "Participation in 90’s Nostalgia games is exclusive to participants attending for all 3 days.")
                       : "Relive the golden era of nostalgic childhood games! Select any sport below to participate in the special 90’s Nostalgia games division (open for all participants)."}
                   </p>
                 </div>
               </div>
 
-              {!isNostalgiaEligible ? (
-                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border-2 border-dashed border-amber-300 text-slate-700 space-y-2.5">
-                  <div className="flex items-center space-x-2 text-amber-950 font-bold text-sm">
-                    <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Nostalgia Games Locked for 1–2 Day Passes</span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Participation in 90’s Nostalgia traditional games is only available for attendees joining for all 3 days (either <strong>With Stay</strong> or <strong>All 3 Days Pass</strong>).
-                  </p>
-                  <p className="text-[11.5px] text-amber-900 font-semibold flex items-center gap-1.5">
-                    <span>💡</span>
-                    <span>To unlock and choose your nostalgic games, select <strong>"All 3 Days (25, 26 & 27 Dec 2026)"</strong> in Section 1.4 above.</span>
-                  </p>
-                </div>
-              ) : (
+              {!isNostalgiaEligible ? null : (
                 <div className="space-y-4">
                   <div ref={nostalgiaDropdownRef} className="relative">
                     <div className="flex items-center justify-between mb-2">
@@ -4751,7 +4815,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         </span>
                         <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug">
                           {isSpectator ? (
-                            `90’s Nostalgia Pass with Stay: ₹3,000${currentSpectatorTshirt === 'Yes' ? ' + ₹500 Official T-Shirt = ₹3,500' : ''}`
+                            currentSpectatorOption === 'single-day'
+                              ? `Dhamakedar Super Pass: ₹1,100${currentSpectatorTshirt === 'Yes' ? ' + ₹500 Official T-Shirt = ₹1,600' : ''}`
+                              : `90’s Nostalgia Pass: ₹3,000${currentSpectatorTshirt === 'Yes' ? ' + ₹500 Official T-Shirt = ₹3,500' : ''}`
                           ) : isReturningPaidUser ? (
                             currentExtraTshirt === 'Yes'
                               ? (previouslyPaidExtraTshirt ? `Tournament Pass + Extra T-Shirt (Verified & Fully Paid)` : `Tournament Pass Verified + Extra T-Shirt (₹500)`)
@@ -4883,12 +4949,27 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   {isSpectator && (
                     <>
                       {/* Base Nostalgia Pass Line Item */}
-                      <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/90 border border-amber-200 text-xs font-bold text-slate-800 shadow-2xs">
-                        <span className="flex items-center space-x-2">
-                          <ShieldCheck className="w-4 h-4 text-amber-600" />
-                          <span>Official 90’s Nostalgia Pass with Stay (3-Day Stay & All Meals Included)</span>
-                        </span>
-                        <span className="text-slate-900 font-extrabold font-mono">₹3,000</span>
+                      <div className="flex flex-col px-3.5 py-2.5 rounded-xl bg-white/90 border border-amber-200 text-xs font-bold text-slate-800 shadow-2xs gap-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="flex items-center space-x-2">
+                            <ShieldCheck className="w-4 h-4 text-amber-600" />
+                            <span>
+                              {currentSpectatorOption === 'single-day'
+                                ? 'Dhamakedar Super Pass (Single-day pass • Only for 27 December)'
+                                : 'Official 90’s Nostalgia Pass (All Meals Included)'}
+                            </span>
+                          </span>
+                          <span className="text-slate-900 font-extrabold font-mono">
+                            {currentSpectatorOption === 'single-day' ? '₹1,100' : '₹3,000'}
+                          </span>
+                        </div>
+                        {currentSpectatorOption === 'single-day' && (
+                          <ul className="text-[11px] font-medium text-slate-600 pl-6 space-y-0.5 list-disc">
+                            <li>Watch the Dhamakedar Finals of all four leagues and the finals of 90s Nostalgia games.</li>
+                            <li>Inclusive breakfast, lunch, dinner, high tea and late-night snacks.</li>
+                            <li>Attend the Closing Ceremony in the presence of Pujya Nileshbhai.</li>
+                          </ul>
+                        )}
                       </div>
 
                       {/* Optional Official T-Shirt Line Item if selected */}
@@ -4931,28 +5012,28 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   {totalPayableFee > 0 &&
                     !((!isExistingPlayerRegistration && (isSpectator ? spectatorRegMode : playerRegMode) === 'waitlist') ||
                       (isExistingPlayerRegistration && String(existingPaymentStatus || '').toLowerCase() === 'waitlist')) && (
-                    <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-emerald-500/10 rounded-2xl border border-amber-300/80 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-2 text-amber-900 font-extrabold text-xs sm:text-sm">
-                          <Zap className="w-4 h-4 text-amber-600 shrink-0" />
-                          <span>Instant Online Payment via Razorpay</span>
+                      <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-emerald-500/10 rounded-2xl border border-amber-300/80 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-2 text-amber-900 font-extrabold text-xs sm:text-sm">
+                            <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>Instant Online Payment via Razorpay</span>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            ⚡ Instant Auto-Approval
+                          </span>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          ⚡ Instant Auto-Approval
-                        </span>
+                        <p className="text-xs text-slate-700 leading-relaxed">
+                          When you click <strong className="text-slate-950 font-black">Pay ₹{totalPayableFee} & Complete Registration</strong> below, the official Razorpay payment window will open. You can pay securely via <strong>Google Pay, PhonePe, Paytm, BHIM, UPI Apps, Debit/Credit Card, or NetBanking</strong>. Your payment is verified automatically in real-time, and your official Digital Pass will be issued instantly.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold text-slate-600">
+                          <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ Google Pay</span>
+                          <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ PhonePe</span>
+                          <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ Paytm / BHIM</span>
+                          <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ All UPI Apps</span>
+                          <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ Cards & NetBanking</span>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">
-                        When you click <strong className="text-slate-950 font-black">Pay ₹{totalPayableFee} & Complete Registration</strong> below, the official Razorpay payment window will open. You can pay securely via <strong>Google Pay, PhonePe, Paytm, BHIM, UPI Apps, Debit/Credit Card, or NetBanking</strong>. Your payment is verified automatically in real-time, and your official Digital Pass will be issued instantly.
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold text-slate-600">
-                        <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ Google Pay</span>
-                        <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ PhonePe</span>
-                        <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ Paytm / BHIM</span>
-                        <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ All UPI Apps</span>
-                        <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">✓ Cards & NetBanking</span>
-                      </div>
-                    </div>
-                  )}
+                    )}
 
                   {/* Tournament Cancellation & Refund Policy Notice */}
                   <div className="p-3.5 rounded-2xl bg-amber-500/10 border-2 border-amber-300/90 text-xs flex items-start space-x-2.5 text-amber-950">
@@ -5007,11 +5088,10 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         <button
                           type="submit"
                           disabled={isSubmitting || isUploadingReceipt || isRazorpayLoading || isClosedUI || isEditLockedUI}
-                          className={`flex-1 sm:flex-initial px-8 py-4 min-h-[52px] rounded-2xl text-white font-extrabold text-base md:text-lg shadow-lg active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer touch-manipulation disabled:opacity-60 disabled:cursor-not-allowed group border ${
-                            isWaitlistSubmitUI
-                              ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 border-amber-400/40'
-                              : 'bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 hover:from-amber-400 hover:via-orange-400 hover:to-pink-400 hover:shadow-orange-500/25 border-amber-300/30'
-                          }`}
+                          className={`flex-1 sm:flex-initial px-8 py-4 min-h-[52px] rounded-2xl text-white font-extrabold text-base md:text-lg shadow-lg active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer touch-manipulation disabled:opacity-60 disabled:cursor-not-allowed group border ${isWaitlistSubmitUI
+                            ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 border-amber-400/40'
+                            : 'bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 hover:from-amber-400 hover:via-orange-400 hover:to-pink-400 hover:shadow-orange-500/25 border-amber-300/30'
+                            }`}
                         >
                           {isRazorpayLoading ? (
                             <div className="flex items-center space-x-2">
@@ -5045,14 +5125,14 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         </button>
                       </div>
 
-                  {/* Server Waking Indicator (Render Free Tier Cold-Start) */}
-                  {serverWakingHint && (isSubmitting || isRazorpayLoading) && (
-                    <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-300 text-amber-900 text-xs flex items-center justify-center space-x-2 animate-in fade-in duration-300">
-                      <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin shrink-0" />
-                      <span className="font-medium">Connecting to secure cloud server... (waking up, please hold on ~15s)</span>
+                      {/* Server Waking Indicator (Render Free Tier Cold-Start) */}
+                      {serverWakingHint && (isSubmitting || isRazorpayLoading) && (
+                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-300 text-amber-900 text-xs flex items-center justify-center space-x-2 animate-in fade-in duration-300">
+                          <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin shrink-0" />
+                          <span className="font-medium">Connecting to secure cloud server... (waking up, please hold on ~15s)</span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
                   );
                 })()}
               </InView>

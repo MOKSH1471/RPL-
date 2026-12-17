@@ -17,6 +17,7 @@ import {
   Edit3,
 } from 'lucide-react';
 import { CricketMatch } from '@/types/cricket';
+import { getDriveDirectImageUrl } from '@/lib/exportUtils';
 import { formatOvers } from '@/lib/cricketMockData';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 
@@ -235,11 +236,21 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                       </div>
 
                       <div className="flex items-center space-x-1.5">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold text-[10px]">
+                          {match.scheduledAt
+                            ? new Date(match.scheduledAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                            : 'Time TBA'}
+                        </span>
                         {match.status === 'live' && (
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px] flex items-center space-x-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            <span>LIVE</span>
-                          </span>
+                          <>
+                            <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[10px]">
+                              {match.currentInningsNumber === 2 ? '2nd Innings' : '1st Innings'}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px] flex items-center space-x-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                              <span>LIVE</span>
+                            </span>
+                          </>
                         )}
                         {match.status === 'upcoming' && (
                           <span className="px-2.5 py-0.5 rounded-md bg-cyan-50 border border-cyan-200 text-cyan-800 font-extrabold text-[10px] flex items-center space-x-1">
@@ -277,7 +288,11 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                           className="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-xs shrink-0"
                           style={{ backgroundColor: match.teamA.colorCode }}
                         >
-                          {match.teamA.shortName}
+                          {match.teamA.logoUrl ? (
+                            <img src={getDriveDirectImageUrl(match.teamA.logoUrl)} alt={match.teamA.name} className="w-full h-full object-cover rounded-2xl" />
+                          ) : (
+                            match.teamA.shortName || match.teamA.name.slice(0, 2).toUpperCase()
+                          )}
                         </div>
                         <div className="min-w-0">
                           <h4 className="font-extrabold text-sm text-slate-900 truncate">
@@ -310,7 +325,11 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                           className="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-xs shrink-0"
                           style={{ backgroundColor: match.teamB.colorCode }}
                         >
-                          {match.teamB.shortName}
+                          {match.teamB.logoUrl ? (
+                            <img src={getDriveDirectImageUrl(match.teamB.logoUrl)} alt={match.teamB.name} className="w-full h-full object-cover rounded-2xl" />
+                          ) : (
+                            match.teamB.shortName || match.teamB.name.slice(0, 2).toUpperCase()
+                          )}
                         </div>
                       </div>
                     </div>
@@ -330,41 +349,155 @@ export const MatchHub: React.FC<MatchHubProps> = ({
 
                         <div className="pt-1.5 border-t border-cyan-200/50 flex items-center justify-between text-xs">
                           <span className="text-slate-600 font-medium">
-                            {match.teamA.shortName} vs {match.teamB.shortName}
+                            {match.teamA.shortName || match.teamA.name.slice(0, 2).toUpperCase()} vs {match.teamB.name}
                           </span>
                           <span className="font-bold text-slate-800">
                             {match.oversPerSide} Overs Per Side
                           </span>
                         </div>
+                        {(match.status as string) === 'completed' && match.resultSummary && (
+                          <div className="pt-1.5 border-t border-slate-200/60 space-y-0.5">
+                            <div className="text-xs font-extrabold text-emerald-700">
+                              {match.resultSummary}
+                            </div>
+                            {(() => {
+                              const ptsMap = new Map<string, { name: string; pts: number }>();
+                              const addInn = (inn: any) => {
+                                if (!inn) return;
+                                for (const b of inn.batsmen || []) {
+                                  const p = (b.runs || 0) + (b.fours || 0) + (b.sixes || 0) * 2;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(b.playerId) || { name: b.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(b.playerId, cur);
+                                  }
+                                }
+                                for (const bw of inn.bowlers || []) {
+                                  const p = (bw.wickets || 0) * 20 + (bw.maidens || 0) * 10;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(bw.playerId) || { name: bw.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(bw.playerId, cur);
+                                  }
+                                }
+                                for (const ball of inn.balls || []) {
+                                  if (ball.isWicket && ball.fielderName) {
+                                    const fName = String(ball.fielderName).trim();
+                                    const existing = Array.from(ptsMap.values()).find((v) => v.name === fName);
+                                    if (existing) existing.pts += 10;
+                                    else ptsMap.set(`fielder-${fName}`, { name: fName, pts: 10 });
+                                  }
+                                }
+                              };
+                              addInn(match.innings1);
+                              addInn(match.innings2);
+                              const mvp = Array.from(ptsMap.values()).sort((a, b) => b.pts - a.pts)[0];
+                              if (!mvp) return null;
+                              const parts = String(mvp.name || '').trim().split(/\s+/);
+                              const shortMvp = parts.length >= 3 ? `${parts[0]} ${parts[parts.length - 1]}` : mvp.name;
+                              return (
+                                <div className="text-[11px] font-bold text-amber-800">
+                                  MVP: {shortMvp} ({mvp.pts} pts)
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-slate-500 font-semibold">Toss Result:</span>
                           <span className="font-bold text-amber-800">
-                            {tossWinner.shortName} won & elected to {match.tossDecision}
+                            {tossWinner.name} won &amp; elected to {match.tossDecision}
                           </span>
                         </div>
 
-                        <div className="flex items-baseline justify-between pt-1 border-t border-slate-200/60">
-                          <span className="text-xs font-bold text-slate-700">
-                            {battingTeam.shortName} Score:
-                          </span>
-                          <div className="flex items-baseline space-x-2">
-                            <span className="font-mono font-black text-lg text-slate-950">
-                              {currentInnings.totalRuns}/{currentInnings.totalWickets}
-                            </span>
-                            <span className="font-mono text-xs text-slate-500 font-semibold">
-                              ({formatOvers(currentInnings.legalBallsBowled)}/{match.oversPerSide} ov)
-                            </span>
-                          </div>
+                        <div className="space-y-1 pt-1 border-t border-slate-200/60">
+                          {(() => {
+                            const inn1Team = match.innings1.battingTeamId === match.teamA.id ? match.teamA : match.teamB;
+                            const inn2Team = inn1Team.id === match.teamA.id ? match.teamB : match.teamA;
+                            return (
+                              <>
+                                <div className="flex items-baseline justify-between">
+                                  <span className="text-xs font-bold text-slate-700">{inn1Team.name}:</span>
+                                  <div className="flex items-baseline space-x-2">
+                                    <span className="font-mono font-black text-base text-slate-950">
+                                      {match.innings1.totalRuns}/{match.innings1.totalWickets}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-slate-500 font-semibold">
+                                      ({formatOvers(match.innings1.legalBallsBowled)}/{match.oversPerSide} ov)
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex items-baseline justify-between">
+                                  <span className="text-xs font-bold text-slate-700">{inn2Team.name}:</span>
+                                  <div className="flex items-baseline space-x-2">
+                                    <span className="font-mono font-black text-base text-slate-950">
+                                      {match.innings2 ? `${match.innings2.totalRuns}/${match.innings2.totalWickets}` : '0/0'}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-slate-500 font-semibold">
+                                      ({match.innings2 ? formatOvers(match.innings2.legalBallsBowled) : '0.0'}/{match.oversPerSide} ov)
+                                    </span>
+                                  </div>
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
+                        {(match.status as string) === 'completed' && match.resultSummary && (
+                          <div className="pt-1.5 border-t border-slate-200/60 space-y-0.5">
+                            <div className="text-xs font-extrabold text-emerald-700">
+                              {match.resultSummary}
+                            </div>
+                            {(() => {
+                              const ptsMap = new Map<string, { name: string; pts: number }>();
+                              const addInn = (inn: any) => {
+                                if (!inn) return;
+                                for (const b of inn.batsmen || []) {
+                                  const p = (b.runs || 0) + (b.fours || 0) + (b.sixes || 0) * 2;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(b.playerId) || { name: b.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(b.playerId, cur);
+                                  }
+                                }
+                                for (const bw of inn.bowlers || []) {
+                                  const p = (bw.wickets || 0) * 20 + (bw.maidens || 0) * 10;
+                                  if (p > 0) {
+                                    const cur = ptsMap.get(bw.playerId) || { name: bw.name, pts: 0 };
+                                    cur.pts += p;
+                                    ptsMap.set(bw.playerId, cur);
+                                  }
+                                }
+                                for (const ball of inn.balls || []) {
+                                  if (ball.isWicket && ball.fielderName) {
+                                    const fName = String(ball.fielderName).trim();
+                                    const existing = Array.from(ptsMap.values()).find((v) => v.name === fName);
+                                    if (existing) existing.pts += 10;
+                                    else ptsMap.set(`fielder-${fName}`, { name: fName, pts: 10 });
+                                  }
+                                }
+                              };
+                              addInn(match.innings1);
+                              addInn(match.innings2);
+                              const mvp = Array.from(ptsMap.values()).sort((a, b) => b.pts - a.pts)[0];
+                              if (!mvp) return null;
+                              const parts = String(mvp.name || '').trim().split(/\s+/);
+                              const shortMvp = parts.length >= 3 ? `${parts[0]} ${parts[parts.length - 1]}` : mvp.name;
+                              return (
+                                <div className="text-[11px] font-bold text-amber-800">
+                                  MVP: {shortMvp} ({mvp.pts} pts)
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        )}
                       </div>
                     )}
 
                     <div className="text-[11px] text-slate-400 flex items-center space-x-1 truncate">
-                      <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                      <span className="truncate">{match.venue}</span>
+
                     </div>
                   </div>
 

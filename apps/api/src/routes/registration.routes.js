@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import db, { RPL_DB } from '../config/db.js';
+import db, { AASHRAY_DB, RPL_DB } from '../config/db.js';
 import { getFieldValue } from '../utils/helpers.js';
 import { processAccommodationBooking } from '../services/roomBookingService.js';
 import { ensureGuestCard } from '../services/guestCardService.js';
@@ -9,6 +9,24 @@ import logger from '../config/logger.js';
 import { getRegistrationSettings, DEFAULT_EDITS_LOCKED_MESSAGE } from '../services/registrationSettingsService.js';
 
 const router = Router();
+
+// Public Endpoint: Check card_db res_status by mobile
+router.get('/registration/card-status', async (req, res) => {
+  try {
+    const cleanMob = String(req.query.mobile || '').replace(/\D/g, '').slice(-10);
+    if (cleanMob.length < 10) {
+      return res.json({ success: true, res_status: null });
+    }
+    const [cards] = await db.query(
+      `SELECT res_status FROM ${AASHRAY_DB}.card_db WHERE RIGHT(REGEXP_REPLACE(mobno, '[^0-9]', ''), 10) = ? LIMIT 1`,
+      [cleanMob]
+    );
+    res.json({ success: true, res_status: cards[0]?.res_status || null });
+  } catch (error) {
+    logger.error('[CARD STATUS ERROR]:', error);
+    res.json({ success: true, res_status: null });
+  }
+});
 
 // Public Endpoint: Get Registration Mode (open / waitlist / closed)
 router.get('/registration/status', async (req, res) => {
@@ -251,7 +269,7 @@ router.post('/register', async (req, res) => {
         const extraTshirtCost = extraTshirtChoice === 'Yes' ? 500 : 0;
         const specDates = cleanGeneralDetails.spectatorDates || cleanGeneralDetails.spectatorDays || mergedGeneralDetails.spectatorDates || mergedGeneralDetails.spectatorDays || [];
         const specDaysCount = Array.isArray(specDates) && specDates.length > 0 ? specDates.length : 1;
-        const spectatorBase = accomRequired === 'Yes' ? 3000 : (specDaysCount * 720);
+        const spectatorBase = cleanGeneralDetails.spectatorOption === 'single-day' ? 1100 : accomRequired === 'Yes' ? 3000 : (specDaysCount * 720);
         const isSpectatorAll3Days = isSpectator && (accomRequired === 'Yes' || (Array.isArray(specDates) && specDates.length === 3));
         if (isSpectator && !isSpectatorAll3Days) {
           delete mergedGeneralDetails.nostalgiaSport;
@@ -383,7 +401,7 @@ router.post('/register', async (req, res) => {
         const extraTshirtCost = extraTshirtChoice === 'Yes' ? 500 : 0;
         const specDates = cleanGeneralDetails.spectatorDates || cleanGeneralDetails.spectatorDays || [];
         const specDaysCount = Array.isArray(specDates) && specDates.length > 0 ? specDates.length : 1;
-        const spectatorBase = accomRequired === 'Yes' ? 3000 : (specDaysCount * 720);
+        const spectatorBase = cleanGeneralDetails.spectatorOption === 'single-day' ? 1100 : accomRequired === 'Yes' ? 3000 : (specDaysCount * 720);
         const isSpectatorAll3Days = isSpectator && (accomRequired === 'Yes' || (Array.isArray(specDates) && specDates.length === 3));
         if (isSpectator && !isSpectatorAll3Days) {
           delete cleanGeneralDetails.nostalgiaSport;
@@ -507,7 +525,7 @@ router.post('/register', async (req, res) => {
         const hasStay = isSpectator
           ? (finalGeneralDetails.accommodationRequired === 'Yes' || finalGeneralDetails.spectatorOption === 'with-stay')
           : (finalGeneralDetails.accommodationRequired === 'Yes');
-        const shouldBookMeals = !isSpectator || hasStay;
+        const shouldBookMeals = !isSpectator || hasStay || finalGeneralDetails.spectatorOption === 'single-day';
 
         accommodationResult = await processAccommodationBooking({
           cardno: finalGeneralDetails.cardNo || null,

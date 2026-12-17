@@ -8,6 +8,11 @@ interface MatchCardProps {
   onSelect: (match: CricketMatch, initialView?: 'scorecard' | 'ball_by_ball') => void;
 }
 
+const shortPlayerName = (n: string) => {
+  const p = String(n || '').trim().split(/\s+/);
+  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+};
+
 export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
   const innings1 = match.innings1;
   const innings2 = match.innings2;
@@ -55,9 +60,9 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
   const activeStriker = currentInnings?.batsmen?.find(
     (b) => b.isStriker || b.playerId === currentInnings.activeStrikerId
   );
-  const activeNonStriker = currentInnings?.batsmen?.find(
-    (b) => !b.isStriker && !b.isOut && (b.playerId === currentInnings.activeNonStrikerId || b.playerId !== activeStriker?.playerId)
-  );
+  const activeNonStriker =
+    currentInnings?.batsmen?.find((b) => b.playerId === currentInnings.activeNonStrikerId) ||
+    [...(currentInnings?.batsmen || [])].reverse().find((b) => !b.isOut && b.balls > 0 && b.playerId !== activeStriker?.playerId);
   const activeBowler = currentInnings?.bowlers?.find(
     (bw) => bw.playerId === currentInnings.activeBowlerId
   ) || currentInnings?.bowlers?.[0];
@@ -168,15 +173,12 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
     if (match.status === 'live' && innings2 && match.target) {
       const runsNeeded = Math.max(0, match.target - innings2.totalRuns);
       const ballsRemaining = Math.max(0, match.oversPerSide * 6 - innings2.legalBallsBowled);
-      return `${team2.shortName || team2.name} need ${runsNeeded} runs in ${ballsRemaining} balls · Target ${match.target}`;
+      return `${team2.name || team2.name} need ${runsNeeded} runs in ${ballsRemaining} balls · Target ${match.target}`;
     }
     if (match.status === 'upcoming') {
-      return match.venue ? `Venue: ${match.venue}` : 'Match scheduled';
+      return 'Match scheduled';
     }
-    if (match.venue) {
-      return match.venue;
-    }
-    return 'RPL Season 9 Match';
+    return match.matchNumber ? `RPL Season 9 Match ${match.matchNumber}` : 'RPL Season 9 Match';
   };
 
   const accentColor = battingTeam?.colorCode || team1?.colorCode || '#D97706';
@@ -204,7 +206,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
       <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-3 border-b border-slate-100">
         <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider truncate">
           {match.stage || `Match ${match.matchNumber || 1}`} · {match.oversPerSide || 10} Overs
-          {match.venue ? ` · ${match.venue}` : ''}
+          
         </span>
         <div className="shrink-0">{renderStatus()}</div>
       </div>
@@ -214,7 +216,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
         {/* Team 1 */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-            {renderTeamEmblem(team1.colorCode, team1.shortName)}
+            {renderTeamEmblem(team1.colorCode, team1.name)}
             <div className="flex items-center space-x-1.5 truncate">
               <button
                 type="button"
@@ -246,7 +248,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
         {/* Team 2 */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-            {renderTeamEmblem(team2.colorCode, team2.shortName)}
+            {renderTeamEmblem(team2.colorCode, team2.name)}
             <div className="flex items-center space-x-1.5 truncate">
               <button
                 type="button"
@@ -305,19 +307,19 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
           <div className="truncate">
             {activeStriker && (
               <span className="truncate">
-                <span className="text-slate-900 font-bold">{activeStriker.name}</span>
+                <span className="text-slate-900 font-bold">{shortPlayerName(activeStriker.name)}</span>
                 <span className="font-mono text-slate-500"> {activeStriker.runs}*({activeStriker.balls})</span>
               </span>
             )}
             {activeNonStriker && (
               <span className="text-slate-400 hidden sm:inline">
-                {' '}· {activeNonStriker.name} <span className="font-mono text-slate-500">{activeNonStriker.runs}({activeNonStriker.balls})</span>
+                {' '}· {shortPlayerName(activeNonStriker.name)} <span className="font-mono text-slate-500">{activeNonStriker.runs}({activeNonStriker.balls})</span>
               </span>
             )}
           </div>
           {activeBowler && (
             <div className="shrink-0 text-slate-600 font-mono text-[10px] sm:text-[11px]">
-              Bowl: <span className="font-bold text-slate-900">{activeBowler.name.split(' ').slice(-1)[0]}</span> ({formatOvers(activeBowler.legalBalls)}-{activeBowler.runsConceded}-{activeBowler.wickets})
+              Bowl: <span className="font-bold text-slate-900">{shortPlayerName(activeBowler.name)}</span> ({formatOvers(activeBowler.legalBalls)}-{activeBowler.runsConceded}-{activeBowler.wickets})
             </div>
           )}
         </div>
@@ -325,7 +327,47 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
 
       {/* ── Bottom Summary Row: Context & Scorecard Action ── */}
       <div className="pt-2 sm:pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs sm:text-[13px] text-slate-600">
-        <span className="line-clamp-1 pr-2 font-medium text-slate-600">{getMatchContextLine()}</span>
+        <div className="min-w-0 pr-2">
+          <span className="line-clamp-1 font-medium text-slate-600 block">{getMatchContextLine()}</span>
+          {match.status === 'completed' && (() => {
+            const ptsMap = new Map<string, { name: string; pts: number }>();
+            const addInn = (inn: any) => {
+              if (!inn) return;
+              for (const b of inn.batsmen || []) {
+                const p = (b.runs || 0) + (b.fours || 0) + (b.sixes || 0) * 2;
+                if (p > 0) {
+                  const cur = ptsMap.get(b.playerId) || { name: b.name, pts: 0 };
+                  cur.pts += p;
+                  ptsMap.set(b.playerId, cur);
+                }
+              }
+              for (const bw of inn.bowlers || []) {
+                const p = (bw.wickets || 0) * 20 + (bw.maidens || 0) * 10;
+                if (p > 0) {
+                  const cur = ptsMap.get(bw.playerId) || { name: bw.name, pts: 0 };
+                  cur.pts += p;
+                  ptsMap.set(bw.playerId, cur);
+                }
+              }
+              for (const ball of inn.balls || []) {
+                if (ball.isWicket && ball.fielderName) {
+                  const fName = String(ball.fielderName).trim();
+                  const existing = Array.from(ptsMap.values()).find((v) => v.name === fName);
+                  if (existing) existing.pts += 10;
+                  else ptsMap.set(`fielder-${fName}`, { name: fName, pts: 10 });
+                }
+              }
+            };
+            addInn(match.innings1);
+            addInn(match.innings2);
+            const mvp = Array.from(ptsMap.values()).sort((a, b) => b.pts - a.pts)[0];
+            return mvp ? (
+              <span className="text-[11px] font-bold text-amber-800 block truncate mt-0.5">
+                MVP: {shortPlayerName(mvp.name)} ({mvp.pts} pts)
+              </span>
+            ) : null;
+          })()}
+        </div>
         <div className="shrink-0 flex items-center space-x-3">
           <button
             type="button"

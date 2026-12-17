@@ -129,6 +129,19 @@ router.put('/cricket/matches/:id', verifyAuth, requireAnyPermission(['scorer', '
       }
     }
 
+    if (existing?.status !== 'live' && req.body?.status === 'live') {
+      const [liveRows] = await db.query(
+        `SELECT id, match_number FROM ${RPL_DB}.rpl_cricket_matches WHERE status = 'live' AND id != ? LIMIT 1`,
+        [req.params.id]
+      );
+      if (liveRows.length > 0) {
+        return res.status(409).json({
+          code: 'ANOTHER_MATCH_LIVE',
+          error: `Match #${liveRows[0].match_number} is already live. Please complete it before starting another live match.`,
+        });
+      }
+    }
+
     let updated = await updateMatch(req.params.id, req.body);
     if (!updated) {
       const isElevated = req.user?.role === 'SUPER_ADMIN' || (req.user?.permissions || []).includes('teams');

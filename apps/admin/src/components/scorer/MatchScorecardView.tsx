@@ -6,6 +6,11 @@ interface MatchScorecardViewProps {
   match: CricketMatch;
 }
 
+const shortPlayerName = (n: string) => {
+  const p = String(n || '').trim().split(/\s+/);
+  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+};
+
 export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match }) => {
   const [selectedInningsNum, setSelectedInningsNum] = useState<1 | 2>(match.currentInningsNumber);
 
@@ -34,7 +39,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
             }`}
           >
-            1st Innings: {inn1BatTeam.shortName} ({match.innings1.totalRuns}/{match.innings1.totalWickets})
+            1st Innings: {inn1BatTeam.name} ({match.innings1.totalRuns}/{match.innings1.totalWickets})
           </button>
 
           {match.innings2 && (
@@ -47,7 +52,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
-              2nd Innings: {inn2BatTeam.shortName} ({match.innings2.totalRuns}/{match.innings2.totalWickets})
+              2nd Innings: {inn2BatTeam.name} ({match.innings2.totalRuns}/{match.innings2.totalWickets})
             </button>
           )}
         </div>
@@ -106,7 +111,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                     <tr key={batsman.playerId} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-2.5 px-3 sm:px-4">
                         <div className="font-bold text-slate-900 flex items-center space-x-1.5">
-                          <span>{batsman.name}</span>
+                          <span>{shortPlayerName(batsman.name)}</span>
                           {!batsman.isOut && isAtCrease && <span className="text-amber-500 font-bold">*</span>}
                         </div>
                       </td>
@@ -153,6 +158,27 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                     </td>
                     <td colSpan={4}></td>
                   </tr>
+                  {(() => {
+                    const battedIds = new Set([
+                      ...innings.batsmen.filter((b) => b.balls > 0 || b.isOut).map((b) => b.playerId),
+                      innings.activeStrikerId,
+                      innings.activeNonStrikerId,
+                    ].filter(Boolean));
+                    const unbatted = (battingTeam.players || []).filter((p) => !battedIds.has(p.id)).map((p) => shortPlayerName(p.name));
+                    const returnedEligible = innings.batsmen
+                      .filter((b) => !b.isOut && b.dismissalText && ['Swapped', 'Retired Hurt', 'Retired (36+)'].includes(b.dismissalText))
+                      .map((b) => `${shortPlayerName(b.name)} (${b.dismissalText})`);
+                    const yetToBatList = [...unbatted, ...returnedEligible];
+                    if (yetToBatList.length === 0) return null;
+                    return (
+                      <tr className="bg-white text-xs border-t border-slate-100">
+                        <td className="py-2.5 px-3 sm:px-4 font-bold text-slate-500 whitespace-nowrap align-top">Yet to Bat</td>
+                        <td colSpan={6} className="py-2.5 px-2 text-slate-700 font-medium leading-relaxed">
+                          {yetToBatList.join(', ')}
+                        </td>
+                      </tr>
+                    );
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -195,6 +221,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                     <th className="py-2.5 px-2 text-right">R</th>
                     <th className="py-2.5 px-2 text-right">W</th>
                     <th className="py-2.5 px-3 text-right">Econ</th>
+                    <th className="py-2.5 px-3 text-right">Bonus</th>
                     <th className="py-2.5 px-2 text-right">WD</th>
                     <th className="py-2.5 px-2 text-right">NB</th>
                   </tr>
@@ -203,7 +230,31 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                   {innings.bowlers.map((bowler) => (
                     <tr key={bowler.playerId} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-2.5 px-3 sm:px-4 font-bold text-slate-900">
-                        {bowler.name}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{shortPlayerName(bowler.name)}</span>
+                          {(() => {
+                            const specialOvers = (innings as any).specialOvers || {};
+                            const bowlerOvers = new Set(
+                              (innings.balls || []).filter((b: any) => b.bowlerName === bowler.name).map((b: any) => b.overNumber)
+                            );
+                            const hasSuper = Array.from(bowlerOvers).some((ov) => specialOvers[ov as number] === 'super');
+                            const hasFemale = Array.from(bowlerOvers).some((ov) => specialOvers[ov as number] === 'female');
+                            return (
+                              <>
+                                {hasSuper && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[9px]">
+                                    Super Over
+                                  </span>
+                                )}
+                                {hasFemale && (
+                                  <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[9px]">
+                                    Female Over
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </div>
                       </td>
                       <td className="py-2.5 px-2 text-right font-mono text-slate-700">
                         {formatOvers(bowler.legalBalls)}
@@ -219,6 +270,9 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-800">
                         {bowler.economy.toFixed(1)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono text-amber-700 font-bold">
+                        {(bowler as any).bonusConceded || 0}
                       </td>
                       <td className="py-2.5 px-2 text-right font-mono text-slate-500">
                         {bowler.wides}

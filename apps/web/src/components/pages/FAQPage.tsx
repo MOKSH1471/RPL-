@@ -45,7 +45,7 @@ const CATEGORIES = [
   { id: 'leagues', label: 'Leagues & Eligibility', icon: <Trophy className="w-4 h-4" /> },
   { id: 'football', label: 'Football & Single-Sport', icon: <Calendar className="w-4 h-4" /> },
   { id: 'schedule', label: 'Schedule & Stay', icon: <Clock className="w-4 h-4" /> },
-  // { id: 'spectator', label: '90’s Nostalgia Passes', icon: <Ticket className="w-4 h-4" /> },
+  { id: 'spectator', label: '90’s Nostalgia Passes', icon: <Ticket className="w-4 h-4" /> },
 ] as const;
 
 const CoordinatorRow: React.FC<{ name: string; phone?: string }> = ({ name, phone }) => (
@@ -348,35 +348,33 @@ const FAQ_DATA: FAQItem[] = [
     tags: ['Early Arrival', 'Extended Stay', 'Pre Stay', 'Post Stay', 'Waitlist', 'Research Centre', 'WhatsApp', 'Hospitality', 'Check In', 'Check Out', '24 Dec', '28 Dec'],
   },
 
-  // 5. Spectator Packages & 90s Nostalgia Games (Commented out temporarily)
-  /*
+  // 5. Spectator Packages & 90s Nostalgia Games
   {
     id: 'spectator-packages',
     category: 'spectator',
     question: 'What 90’s Nostalgia pass options are available, and what are the charges?',
     searchableAnswer:
-      'Single-Day Day Pass (Without Stay): ₹720 / day. Pick 1, 2, or all 3 days (1 day = ₹720, 2 days = ₹1,440, 3 days = ₹2,160). Includes arena entry, match viewing, cheering zones, and late-night snacks. Daytime meals (Breakfast, Lunch & Dinner) must be booked separately on the Aashray App. 3-Day Experience (With Stay): ₹3,600 total. Includes full 3-day stay (2 nights), all daily sattvic vegetarian meals (Breakfast, Lunch & Dinner), late-night snacks, match access, and full entry to 90s Nostalgia Games. Optional t-shirt add-on +₹500.',
+      'Dhamakedar Super Pass (Single-day pass • Only for 27 December): ₹1,100. Watch the Dhamakedar Finals of all four leagues and the finals of 90s Nostalgia games. Inclusive breakfast, lunch, dinner, high tea and late-night snacks. Attend the Closing Ceremony in the presence of Pujya Nileshbhai. 3-Day Experience (With Stay): ₹3,000 total. Includes full 3-day stay (2 nights), all daily sattvic vegetarian meals (Breakfast, Lunch & Dinner), late-night snacks, match access, and full entry to 90s Nostalgia Games. Optional t-shirt add-on +₹500.',
     answer: (
       <div className="space-y-3">
         <p>We offer two spectator tiers designed for family members, devotees, and cheerleaders:</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-1">
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-1">
-              Single-Day Day Pass (Without Stay)
+              Dhamakedar Super Pass • Only for 27 December
             </span>
-            <span className="text-xl font-black text-slate-900">₹720 <span className="text-xs font-normal text-slate-500">/ day</span></span>
-            <p className="text-xs text-slate-600 mt-1">
-              Pick 1, 2, or all 3 days (1 day: ₹720, 2 days: ₹1,440, 3 days: ₹2,160). Includes arena entry, match viewing, cheering zones, and late-night snacks.
-            </p>
-            <p className="text-[11px] text-amber-900 font-semibold mt-2 bg-amber-100/90 p-2 rounded-lg border border-amber-300">
-              📌 <strong>Daytime Meals:</strong> Day pass attendees must book their Breakfast, Lunch &amp; Dinner separately on the <strong>Aashray App</strong>.
-            </p>
+            <span className="text-xl font-black text-slate-900">₹1,100</span>
+            <ul className="text-xs text-slate-600 mt-1.5 space-y-1 list-disc list-inside">
+              <li>Watch the Dhamakedar Finals of all four leagues and the finals of 90s Nostalgia games.</li>
+              <li>Inclusive breakfast, lunch, dinner, high tea and late-night snacks.</li>
+              <li>Attend the Closing Ceremony in the presence of Pujya Nileshbhai.</li>
+            </ul>
           </div>
           <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200">
             <span className="text-xs font-bold uppercase tracking-wider text-purple-800 block mb-1">
-              3-Day Experience (With Stay)
+              3-Day Experience
             </span>
-            <span className="text-xl font-black text-slate-900">₹3,600 <span className="text-xs font-normal text-slate-500">total</span></span>
+            <span className="text-xl font-black text-slate-900">₹3,000 <span className="text-xs font-normal text-slate-500">total</span></span>
             <p className="text-xs text-slate-600 mt-1">
               Includes full 3-day stay (2 nights), <strong>all daily sattvic vegetarian meals (Breakfast, Lunch &amp; Dinner)</strong>, late-night snacks, match access, and full entry to 90s Nostalgia Games!
             </p>
@@ -392,16 +390,16 @@ const FAQ_DATA: FAQItem[] = [
   {
     id: 'spectator-single-day-overnight',
     category: 'spectator',
-    question: 'Can I get a 1-day 90’s Nostalgia Game pass that includes an overnight stay and full meals?',
+    question: 'Can I get a 1-day 90’s Nostalgia Game pass that includes an overnight stay?',
     searchableAnswer:
-      'No, that is not possible. Due to room allocation policies and dining management at the Research Centre, overnight accommodation and full meal packages cannot be booked on a single-day basis. If you require overnight stay and full dining included with your pass, you must select the Full 3-Day Spectator Package with Accommodation (₹3,600). Single-day pass holders (₹720/day) must arrange their own stay and book their meals on the Aashray App.',
+      'Overnight stay is not included in the Single-Day Pass (27 Dec Only — ₹1,100), but all 3 meals (Breakfast, Lunch & Dinner) and late-night snacks are included. If you require overnight stay, you must select the Full 3-Day Spectator Package with Accommodation (₹3,000).',
     answer: (
       <div className="space-y-2">
         <p>
-          <strong>No, that is not possible.</strong> Due to room allocation policies and dining management at the Research Centre, overnight accommodation and full meal packages cannot be booked on a single-day basis.
+          <strong>No, overnight stay is not included.</strong> Due to room allocation policies at the Research Centre, overnight accommodation cannot be booked on a single-day basis.
         </p>
         <p className="text-xs text-slate-700">
-          If you require overnight stay and full dining included with your pass, you must select the <strong>Full 3-Day Spectator Package with Accommodation (₹3,600)</strong>. Single-day pass holders (₹720/day) must arrange their own stay and book their daytime meals on the <strong>Aashray App</strong>.
+          However, the <strong>Single-Day Pass (27 Dec Only — ₹1,100)</strong> includes all 3 meals (Breakfast, Lunch &amp; Dinner) and late-night snacks. If you require overnight stay, please select the <strong>Full 3-Day Spectator Package with Accommodation (₹3,000)</strong>.
         </p>
       </div>
     ),
@@ -419,13 +417,12 @@ const FAQ_DATA: FAQItem[] = [
           <strong>Yes!</strong> Registered spectators are warmly invited to compete in the <strong>90s Nostalgia Games</strong> (Lemon and Spoon with Book Balance, Duck Race, Skipping Race, Three Legged Race, and Pick and Drop Race).
         </p>
         <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
-          ⚠️ <strong>Attendance Requirement:</strong> The 90s Nostalgia Games is an official tournament culminating in grand finals on Sunday, 27 December 2026. To preserve competition fairness, spectator participants must opt for the <strong>3-Day Experience</strong> (either with stay or all 3 days without stay). Single-day or 2-day day-pass holders cannot participate in Nostalgia tournaments.
+          ⚠️ <strong>Attendance Requirement:</strong> Only <strong>Full 3-Day Experience (₹3,000)</strong> pass holders can participate in the 90s Nostalgia Games. <strong>Dhamakedar Super Pass (27 Dec Only — ₹1,100)</strong> holders can watch the finals of all 90s Nostalgia Games.
         </div>
       </div>
     ),
     tags: ['90s Nostalgia', 'Spectator Entry', 'Finals', 'Lemon and Spoon', 'Duck Race', 'Skipping Race', 'Three Legged Race', 'Pick and Drop Race'],
   },
-  */
 
   // 6. Rules, Regulations & Match Lineups
   {

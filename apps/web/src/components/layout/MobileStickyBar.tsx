@@ -80,7 +80,7 @@ export const MobileStickyBar: React.FC<MobileStickyBarProps> = ({
                   <span>90’s Nostalgia Pass</span>
                   <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-orange-100 text-orange-900 border border-orange-300">Pass</span>
                 </div>
-                <p className="text-[10.5px] text-slate-600 truncate mt-0.5">Full Stay Experience</p>
+                <p className="text-[10.5px] text-slate-600 truncate mt-0.5">Nostalgia Experience</p>
               </div>
             </button>
           </motion.div>

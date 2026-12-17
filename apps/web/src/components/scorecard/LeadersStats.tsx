@@ -7,6 +7,11 @@ interface LeadersStatsProps {
   matches: CricketMatch[];
 }
 
+const shortPlayerName = (n: string) => {
+  const p = String(n || '').trim().split(/\s+/);
+  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+};
+
 export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
   const { topBatsmen, topBowlers } = extractTournamentLeaders(matches);
 
@@ -28,8 +33,8 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
     matches.forEach((m) => {
       [m.innings1, m.innings2].filter(Boolean).forEach((inn) => {
         if (!inn) return;
-        const batTeam = inn.battingTeamId === m.teamA.id ? m.teamA.shortName : m.teamB.shortName;
-        const bowlTeam = inn.bowlingTeamId === m.teamA.id ? m.teamA.shortName : m.teamB.shortName;
+        const batTeam = inn.battingTeamId === m.teamA.id ? m.teamA.name : m.teamB.name;
+        const bowlTeam = inn.bowlingTeamId === m.teamA.id ? m.teamA.name : m.teamB.name;
         totalRuns += inn.totalRuns || 0;
         totalWickets += inn.totalWickets || 0;
 
@@ -201,7 +206,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
                     Highest Individual Score
                   </div>
                   <div className="font-bold text-sm text-slate-900">
-                    {extra.bestInnings.name}{' '}
+                    {shortPlayerName(extra.bestInnings.name)}{' '}
                     <span className="text-[11px] font-mono text-slate-400">({extra.bestInnings.team})</span>
                   </div>
                 </div>
@@ -225,7 +230,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
                     Best Bowling Figures
                   </div>
                   <div className="font-bold text-sm text-slate-900">
-                    {extra.bestBowling.name}{' '}
+                    {shortPlayerName(extra.bestBowling.name)}{' '}
                     <span className="text-[11px] font-mono text-slate-400">({extra.bestBowling.team})</span>
                   </div>
                 </div>
@@ -270,7 +275,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
                   </span>
                   <div>
                     <div className="font-bold text-slate-900 text-sm flex items-center space-x-1.5">
-                      <span>{player.playerName}</span>
+                      <span>{shortPlayerName(player.playerName)}</span>
                       <span className="text-[10px] text-slate-400 font-mono">({player.teamShort})</span>
                     </div>
                     <div className="text-[11px] text-slate-500">{player.secondaryStat}</div>
@@ -316,7 +321,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
                   </span>
                   <div>
                     <div className="font-bold text-slate-900 text-sm flex items-center space-x-1.5">
-                      <span>{player.playerName}</span>
+                      <span>{shortPlayerName(player.playerName)}</span>
                       <span className="text-[10px] text-slate-400 font-mono">({player.teamShort})</span>
                     </div>
                     <div className="text-[11px] text-slate-500">{player.secondaryStat}</div>
@@ -384,12 +389,12 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
             ) : (
               <div className="divide-y divide-slate-100">
                 {board.rows.map((r, i) => (
-                  <div key={`${r.name}-${i}`} className="py-2 flex items-center justify-between">
+                  <div key={`${shortPlayerName(r.name)}-${i}`} className="py-2 flex items-center justify-between">
                     <div className="flex items-center space-x-2.5">
                       <span className={`w-5 text-center font-mono font-black text-xs ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`}>
                         #{i + 1}
                       </span>
-                      <span className="font-bold text-slate-900 text-xs sm:text-sm">{r.name}</span>
+                      <span className="font-bold text-slate-900 text-xs sm:text-sm">{shortPlayerName(r.name)}</span>
                       <span className="text-[10px] text-slate-400 font-mono">({r.team})</span>
                     </div>
                     <span className="font-mono font-black text-sm text-slate-900">{r.val}</span>

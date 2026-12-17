@@ -184,7 +184,7 @@ test('Meals: Food preference "Non-Spicy" sets spicy = 0 in food_db', async () =>
   assert.strictEqual(foodInsert.params[4], 0, 'Spicy param must be 0');
 });
 
-test('Spectator: with-stay package receives both room and meal bookings', async () => {
+test('Spectator: with-stay package receives meal bookings without room booking', async () => {
   const recordedQueries = [];
   const mockConnection = {
     query: async (sql, params) => {
@@ -215,9 +215,9 @@ test('Spectator: with-stay package receives both room and meal bookings', async 
     connection: mockConnection,
   });
 
-  assert.strictEqual(result.booked, true, 'Spectator with-stay should get confirmed room booking');
+  assert.strictEqual(result.booked, false, 'Spectator with-stay should not get room booking');
   assert.strictEqual(result.foodBooked, true, 'Spectator with-stay should get meal bookings');
-  assert.strictEqual(result.bookings.length, 1);
+  assert.strictEqual(result.bookings.length, 0);
   assert.strictEqual(result.foodBookings.length, 3);
 });
 

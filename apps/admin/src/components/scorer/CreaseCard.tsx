@@ -13,6 +13,11 @@ interface CreaseCardProps {
   onOpenChangeBatsmanModal?: (target: 'striker' | 'nonStriker') => void;
 }
 
+const shortPlayerName = (n: string) => {
+  const p = String(n || '').trim().split(/\s+/);
+  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+};
+
 export const CreaseCard: React.FC<CreaseCardProps> = ({
   striker,
   nonStriker,
@@ -74,7 +79,7 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
               <tr className="bg-amber-50/50">
                 <td className="py-2 pr-2">
                   <div className="flex items-center space-x-1.5 font-bold text-slate-900">
-                    <span className="truncate">{striker?.name || 'Batsman 1'}</span>
+                    <span className="truncate">{striker?.name ? shortPlayerName(striker.name) : 'Batsman 1'}</span>
                     <span className="text-amber-600 font-extrabold text-sm">*</span>
                     {onOpenChangeBatsmanModal && (
                       <button
@@ -109,7 +114,7 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
               <tr>
                 <td className="py-2 pr-2 text-slate-700">
                   <div className="flex items-center space-x-1.5 font-medium text-slate-800">
-                    <span className="truncate">{nonStriker?.name || 'Batsman 2'}</span>
+                    <span className="truncate">{nonStriker?.name ? shortPlayerName(nonStriker.name) : 'Batsman 2'}</span>
                     {onOpenChangeBatsmanModal && (
                       <button
                         type="button"
@@ -164,7 +169,7 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
           <div className="flex items-baseline justify-between pt-1">
             <div>
               <div className="font-bold text-slate-900 text-sm">
-                {activeBowler?.name || 'Current Bowler'}
+                {activeBowler?.name ? shortPlayerName(activeBowler.name) : 'Current Bowler'}
               </div>
               <div className="text-[11px] text-slate-400 font-medium">{bowlerRole || 'Bowler'}</div>
             </div>
@@ -181,7 +186,7 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
         </div>
 
         {/* Clean Bowler Metrics Grid */}
-        <div className="grid grid-cols-4 gap-1 pt-3 mt-2 border-t border-slate-100 text-center font-mono text-xs">
+        <div className="grid grid-cols-5 gap-1 pt-3 mt-2 border-t border-slate-100 text-center font-mono text-xs">
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">M</span>
             <span className="font-bold text-slate-700">{activeBowler?.maidens || 0}</span>
@@ -197,6 +202,10 @@ export const CreaseCard: React.FC<CreaseCardProps> = ({
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">Nb</span>
             <span className="font-bold text-slate-700">{activeBowler?.noballs || 0}</span>
+          </div>
+          <div>
+            <span className="text-[10px] text-amber-600 block uppercase">Bonus</span>
+            <span className="font-bold text-amber-700">{(activeBowler as any)?.bonusConceded || 0}</span>
           </div>
         </div>
       </div>

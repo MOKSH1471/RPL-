@@ -150,13 +150,14 @@ export async function processAccommodationBooking({
   connection = null,
 }) {
   const isSpectator = registrationType === 'spectator';
+  const isSingleDaySpectator = isSpectator && spectatorOption === 'single-day';
   const hasRoom = isSpectator
-    ? (accommodationRequired === 'Yes' || spectatorOption === 'with-stay')
+    ? false
     : (accommodationRequired === 'Yes');
 
   const shouldBookMeals = bookMeals !== undefined
     ? Boolean(bookMeals)
-    : hasRoom;
+    : (hasRoom || isSpectator);
 
   if (!hasRoom && !shouldBookMeals) {
     return { booked: false, foodBooked: false, message: 'Accommodation not requested' };
@@ -350,6 +351,7 @@ export async function processAccommodationBooking({
       foodResult = await processFoodBooking({
         cardno: validCardNo,
         foodPreference,
+        dates: isSingleDaySpectator ? ['2026-12-27'] : RPL_TOURNAMENT_DATES,
         connection: q,
       });
     }

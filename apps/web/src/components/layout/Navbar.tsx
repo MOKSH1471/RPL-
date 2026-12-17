@@ -403,7 +403,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               <span>90’s Nostalgia Pass</span>
                               <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-orange-100 text-orange-900 border border-orange-200">Pass</span>
                             </div>
-                            <p className="text-[10px] text-slate-500 truncate mt-0.5">Full Stay Experience</p>
+                            <p className="text-[10px] text-slate-500 truncate mt-0.5">Nostalgia Experience</p>
                           </div>
                         </button>
                       </div>

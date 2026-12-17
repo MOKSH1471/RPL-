@@ -287,7 +287,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
             scheduledAt: '2026-12-10T18:00:00',
             oversPerSide: (team.sportId || 'cricket') === 'cricket' ? 8 : undefined,
             status: 'upcoming',
-            teamA: { id: team.id, name: team.name, shortName: team.shortName },
+            teamA: { id: team.id, name: team.name, shortName: team.name },
             teamB: { id: 'opp-1', name: 'RPL Challengers (Sample)', shortName: 'RCH' },
           },
           {
@@ -298,7 +298,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
             oversPerSide: (team.sportId || 'cricket') === 'cricket' ? 8 : undefined,
             status: 'upcoming',
             teamA: { id: 'opp-2', name: 'RPL Titans (Sample)', shortName: 'RTT' },
-            teamB: { id: team.id, name: team.name, shortName: team.shortName },
+            teamB: { id: team.id, name: team.name, shortName: team.name },
           },
         ]);
       } else {
@@ -463,7 +463,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
         if (!term) return true;
         const teamMatch =
           t.name?.toLowerCase().includes(term) ||
-          t.shortName?.toLowerCase().includes(term) ||
+          t.name?.toLowerCase().includes(term) ||
           (t as any).owner1Name?.toLowerCase().includes(term) ||
           (t as any).owner2Name?.toLowerCase().includes(term);
         const playerMatch = (t.players || []).some(
@@ -478,7 +478,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
         if (!term) return { ...t, players: sorted, matchedCount: sorted.length };
         const teamMatch =
           t.name?.toLowerCase().includes(term) ||
-          t.shortName?.toLowerCase().includes(term) ||
+          t.name?.toLowerCase().includes(term) ||
           (t as any).owner1Name?.toLowerCase().includes(term) ||
           (t as any).owner2Name?.toLowerCase().includes(term);
         if (teamMatch) return { ...t, players: sorted, matchedCount: sorted.length };
@@ -1073,7 +1073,7 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
                           className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-black text-xs tracking-wider shrink-0 shadow-xs overflow-hidden relative"
                           style={{ backgroundColor: accent }}
                         >
-                          <span>{team.shortName || getInitials(team.name)}</span>
+                          <span>{team.name || getInitials(team.name)}</span>
                           {team.logoUrl && (
                             <img
                               src={getDriveDirectImageUrl(team.logoUrl)}

@@ -17,7 +17,7 @@ interface ScorecardPageProps {
   onBackToHome: () => void;
 }
 
-type TabType = 'matches' | 'table' | 'stats';
+type TabType = 'matches' | 'table' | 'mvp' | 'stats';
 type FilterStatus = 'all' | 'live' | 'upcoming' | 'completed';
 
 export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) => {
@@ -26,6 +26,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<TabType>('matches');
+  const [expandedMvpMatchId, setExpandedMvpMatchId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('live');
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
   const [selectedLeague, setSelectedLeague] = useState<string>('all');
@@ -266,8 +267,8 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
     return (
       (m.teamA?.name && m.teamA.name.toLowerCase().includes(q)) ||
       (m.teamB?.name && m.teamB.name.toLowerCase().includes(q)) ||
-      (m.teamA?.shortName && m.teamA.shortName.toLowerCase().includes(q)) ||
-      (m.teamB?.shortName && m.teamB.shortName.toLowerCase().includes(q)) ||
+      (m.teamA?.name && m.teamA.name.toLowerCase().includes(q)) ||
+      (m.teamB?.name && m.teamB.name.toLowerCase().includes(q)) ||
       (m.venue && m.venue.toLowerCase().includes(q)) ||
       (m.stage && m.stage.toLowerCase().includes(q))
     );
@@ -417,7 +418,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
         )}
 
         {/* Main Tab Switcher (3-Column Grid) */}
-        <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 bg-slate-100/80 rounded-xl">
+        <div className="grid grid-cols-4 gap-1 sm:gap-1.5 p-1 bg-slate-100/80 rounded-xl">
           <button
             type="button"
             onClick={() => setActiveTab('matches')}
@@ -445,6 +446,17 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
             <span className="hidden sm:inline">Points </span>Table
           </button>
 
+          <button
+            type="button"
+            onClick={() => setActiveTab('mvp')}
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              activeTab === 'mvp'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            Match MVP
+          </button>
           <button
             type="button"
             onClick={() => setActiveTab('stats')}
@@ -660,7 +672,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                             className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
                             style={{ backgroundColor: match.teamA.colorCode || '#D97706' }}
                           >
-                            {match.teamA.shortName}
+                            {match.teamA.name}
                           </span>
                           <button
                             type="button"
@@ -701,7 +713,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                             className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
                             style={{ backgroundColor: match.teamB.colorCode || '#2563EB' }}
                           >
-                            {match.teamB.shortName}
+                            {match.teamB.name}
                           </span>
                         </div>
                       </div>
@@ -724,9 +736,131 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
         )}
 
         {/* TAB 3: TABLE */}
+        {activeTab === 'mvp' && (
+          <div className="space-y-3">
+            {sportMatches.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                No matches available yet.
+              </div>
+            ) : (
+              sportMatches.map((m) => {
+                const playerPts = new Map<string, { name: string; team: string; pts: number; summary: string[]; breakdown: string[] }>();
+                const addInnings = (inn: any, batTeamName: string, bowlTeamName: string) => {
+                  if (!inn) return;
+                  for (const b of inn.batsmen || []) {
+                    if (b.balls === 0 && b.runs === 0) continue;
+                    const rPts = b.runs || 0;
+                    const fPts = b.fours || 0;
+                    const sPts = (b.sixes || 0) * 2;
+                    const pts = rPts + fPts + sPts;
+                    const cur = playerPts.get(b.playerId) || { name: b.name, team: batTeamName, pts: 0, summary: [] as string[], breakdown: [] as string[] };
+                    cur.pts += pts;
+                    cur.summary.push(`${b.runs}(${b.balls})`);
+                    cur.breakdown.push(`Batting: ${rPts} runs (+${rPts}) + ${b.fours || 0}×4s (+${fPts}) + ${b.sixes || 0}×6s (+${sPts}) = ${pts} pts`);
+                    playerPts.set(b.playerId, cur);
+                  }
+                  for (const bw of inn.bowlers || []) {
+                    if (bw.legalBalls === 0 && bw.wickets === 0) continue;
+                    const wPts = (bw.wickets || 0) * 20;
+                    const mPts = (bw.maidens || 0) * 10;
+                    const pts = wPts + mPts;
+                    const cur = playerPts.get(bw.playerId) || { name: bw.name, team: bowlTeamName, pts: 0, summary: [] as string[], breakdown: [] as string[] };
+                    cur.pts += pts;
+                    cur.summary.push(`${bw.wickets}/${bw.runsConceded}`);
+                    cur.breakdown.push(`Bowling: ${bw.wickets || 0}×wkts (+${wPts}) + ${bw.maidens || 0}×maidens (+${mPts}) = ${pts} pts`);
+                    playerPts.set(bw.playerId, cur);
+                  }
+                  const fieldingCounts = new Map<string, number>();
+                  for (const ball of inn.balls || []) {
+                    if (ball.isWicket && ball.fielderName) {
+                      const fName = String(ball.fielderName).trim();
+                      fieldingCounts.set(fName, (fieldingCounts.get(fName) || 0) + 1);
+                    }
+                  }
+                  for (const [fName, count] of fieldingCounts.entries()) {
+                    const fPts = count * 10;
+                    const existingEntry = Array.from(playerPts.entries()).find(([, v]) => v.name === fName);
+                    if (existingEntry) {
+                      existingEntry[1].pts += fPts;
+                      existingEntry[1].breakdown.push(`Fielding: ${count}×dismissal (+${fPts}) = ${fPts} pts`);
+                    } else {
+                      playerPts.set(`fielder-${fName}`, {
+                        name: fName,
+                        team: bowlTeamName,
+                        pts: fPts,
+                        summary: [`${count} field`],
+                        breakdown: [`Fielding: ${count}×dismissal (+${fPts}) = ${fPts} pts`],
+                      });
+                    }
+                  }
+                };
+                if (m.innings1) {
+                  const t1 = m.innings1.battingTeamId === m.teamA.id ? m.teamA.name : m.teamB.name;
+                  const t2 = m.innings1.battingTeamId === m.teamA.id ? m.teamB.name : m.teamA.name;
+                  addInnings(m.innings1, t1, t2);
+                }
+                if (m.innings2) {
+                  const t1 = m.innings2.battingTeamId === m.teamA.id ? m.teamA.name : m.teamB.name;
+                  const t2 = m.innings2.battingTeamId === m.teamA.id ? m.teamB.name : m.teamA.name;
+                  addInnings(m.innings2, t1, t2);
+                }
+                const top = Array.from(playerPts.values()).sort((a, b) => b.pts - a.pts)[0];
+                const shortName = (n: string) => {
+                  const p = String(n || '').trim().split(/\s+/);
+                  return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
+                };
+                const isExpanded = expandedMvpMatchId === m.id;
+                return (
+                  <div key={m.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Match #{m.matchNumber} • {m.teamA.name} vs {m.teamB.name}
+                        </div>
+                        {top ? (
+                          <div className="mt-1 flex items-center gap-2 flex-wrap">
+                            <span className="font-extrabold text-sm text-slate-900">{shortName(top.name)}</span>
+                            <span className="text-xs font-semibold text-slate-500">({top.team})</span>
+                            <span className="text-xs font-mono text-slate-600">• {top.summary.join(' | ')}</span>
+                          </div>
+                        ) : (
+                          <div className="mt-1 text-xs text-slate-400">No stats recorded yet</div>
+                        )}
+                      </div>
+                      {top && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedMvpMatchId(isExpanded ? null : m.id)}
+                          className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-mono font-black text-xs shrink-0 cursor-pointer transition-colors"
+                          title="Click to view points breakdown"
+                        >
+                          {top.pts} PTS {isExpanded ? '▲' : '▼'}
+                        </button>
+                      )}
+                    </div>
+                    {isExpanded && top && (
+                      <div className="pt-2 border-t border-slate-100 text-xs text-slate-600 space-y-1 font-mono">
+                        {top.breakdown.map((line, i) => (
+                          <div key={i}>{line}</div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
         {activeTab === 'table' && (
           <div className="space-y-4">
-            <StandingsTable standings={standings} />
+            <StandingsTable
+              standings={standings}
+              matches={sportMatches}
+              onSelectMatch={(m) => {
+                setSelectedMatch(m);
+              }}
+            />
           </div>
         )}
 

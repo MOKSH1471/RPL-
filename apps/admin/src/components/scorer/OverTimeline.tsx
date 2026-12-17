@@ -14,9 +14,10 @@ export const OverTimeline: React.FC<OverTimelineProps> = ({ currentOverBalls, le
 
   const getBallStyle = (ball: BallEvent) => {
     if (ball.isWicket) {
+      const prefix = ball.extraType === 'wide' ? 'Wd+' : ball.extraType === 'noball' ? 'Nb+' : ball.runsOffBat > 0 ? `${ball.runsOffBat}+` : '';
       return {
         cls: 'bg-red-600 text-white border-red-700 font-bold',
-        label: 'W',
+        label: `${prefix}W`,
       };
     }
     if (ball.isExtra) {
@@ -48,13 +49,13 @@ export const OverTimeline: React.FC<OverTimelineProps> = ({ currentOverBalls, le
     if (ball.runsOffBat === 6) {
       return {
         cls: 'bg-purple-600 text-white border-purple-700 font-bold',
-        label: '6',
+        label: ball.bonusRuns && ball.bonusRuns > 0 ? `6 (+${ball.bonusRuns})` : '6',
       };
     }
     if (ball.runsOffBat === 4) {
       return {
         cls: 'bg-emerald-600 text-white border-emerald-700 font-bold',
-        label: '4',
+        label: ball.bonusRuns && ball.bonusRuns > 0 ? `4 (+${ball.bonusRuns})` : '4',
       };
     }
     if (ball.runsOffBat === 0) {
@@ -65,7 +66,9 @@ export const OverTimeline: React.FC<OverTimelineProps> = ({ currentOverBalls, le
     }
     return {
       cls: 'bg-white text-slate-800 border-slate-300 font-bold',
-      label: String(ball.runsOffBat),
+      label: ball.bonusRuns && ball.bonusRuns > 0
+        ? `${ball.runsOffBat} (+${ball.bonusRuns})`
+        : String(ball.runsOffBat),
     };
   };
 
@@ -86,7 +89,7 @@ export const OverTimeline: React.FC<OverTimelineProps> = ({ currentOverBalls, le
             return (
               <div
                 key={ball.id || idx}
-                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center font-mono text-xs border ${style.cls} shrink-0`}
+                className={`min-w-7 h-7 sm:min-w-8 sm:h-8 px-1.5 whitespace-nowrap rounded-lg flex items-center justify-center font-mono text-xs border ${style.cls} shrink-0`}
               >
                 {style.label}
               </div>

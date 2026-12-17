@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy,
@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { CricketMatch, CricketTeam, CricketPlayer } from '@/types/cricket';
 import { DEFAULT_TEAMS, createConfiguredMatch } from '@/lib/cricketMockData';
-import { fetchCricketTeamsFromDb } from '@/lib/cricketApi';
+import { fetchCricketTeamsFromDb, fetchCricketMatchesFromDb } from '@/lib/cricketApi';
 import { getDefaultOversForStage } from '@/lib/season9Rules';
 import { RPL_TOURNAMENT_DATES, isAllowedTournamentDate } from '@/lib/dateUtils';
 import { useEscapeKey } from '@/lib/useEscapeKey';
@@ -54,8 +54,42 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
   // Step 1: Match Details
   const [matchNumber, setMatchNumber] = useState<number>(nextMatchNumber);
   const [tournamentName, setTournamentName] = useState('RPL Season 9 Premier Cup');
-  const [stage, setStage] = useState('League Match');
+  const [stage, setStage] = useState('League Stage');
   const [venue, setVenue] = useState('RPL Main Stadium (Under Floodlights)');
+  const [existingMatches, setExistingMatches] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchCricketMatchesFromDb()
+      .then((list) => {
+        if (Array.isArray(list)) setExistingMatches(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  const getNextCricketTimeForDate = (dateVal: string) => {
+    const sameDayCricket = (existingMatches || []).filter((m: any) => {
+      if (String(m.sport || 'Cricket').toLowerCase() !== 'cricket') return false;
+      const raw = m.scheduledAt || m.scheduled_at;
+      if (!raw) return false;
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return String(raw).slice(0, 10) === dateVal;
+      const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return localDate === dateVal;
+    });
+    if (sameDayCricket.length === 0) return '18:00';
+    let maxMins = 18 * 60;
+    for (const m of sameDayCricket) {
+      const raw = m.scheduledAt || m.scheduled_at;
+      const d = new Date(raw);
+      if (!isNaN(d.getTime())) {
+        const total = d.getHours() * 60 + d.getMinutes();
+        if (total >= maxMins) maxMins = total + 30;
+      }
+    }
+    const clamped = Math.min(maxMins, 23 * 60 + 30);
+    return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+  };
+
   const [scheduledAt, setScheduledAt] = useState<string>('');
   const [oversInput, setOversInput] = useState<number>(() => getDefaultOversForStage('League Match'));
   const bulkCsvInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -182,7 +216,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       return pool.find(
         (t) =>
           (t.sportId || 'cricket').toLowerCase() === sportId &&
-          (t.name.toLowerCase() === q || (t.shortName || '').toLowerCase() === q)
+          (t.name.toLowerCase() === q || (t.name || '').toLowerCase() === q)
       );
     };
 
@@ -207,9 +241,9 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       }
       const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 6));
       const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
-      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
-      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
-      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.shortName} Bowler 1`, role: 'Bowler' as const };
+      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.name} Batter 1`, role: 'Batter' as const };
+      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.name} Batter 2`, role: 'Batter' as const };
+      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.name} Bowler 1`, role: 'Bowler' as const };
 
       const upcomingMatch: CricketMatch = {
         id: `match-rpl-${baseTs}-${i}`,
@@ -269,7 +303,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
   };
   const teamA = teams.find((t) => t.id === selectedTeamAId) || leagueFilteredTeams[0] || emptyTeamPlaceholder;
   const teamB = teams.find((t) => t.id === selectedTeamBId) || leagueFilteredTeams[1] || emptyTeamPlaceholder;
-  const canScheduleMatch = leagueFilteredTeams.length >= 2 && Boolean(teamA.id) && Boolean(teamB.id) && teamA.id !== teamB.id;
+  const canScheduleMatch = leagueFilteredTeams.length >= 2 && Boolean(teamA.id) && Boolean(teamB.id) && teamA.id !== teamB.id && Boolean(scheduledAt);
 
   // Batting and Bowling 1st determinations
   const isTeamABattingFirst =
@@ -408,9 +442,9 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
           : teamA;
     const bowlTeam = batTeam.id === teamA.id ? teamB : teamA;
 
-    const sPlayer = batTeam.players[0] || { id: 'p-1', name: `${batTeam.shortName} Batter 1`, role: 'Batter' as const };
-    const nsPlayer = batTeam.players[1] || { id: 'p-2', name: `${batTeam.shortName} Batter 2`, role: 'Batter' as const };
-    const bPlayer = bowlTeam.players[bowlTeam.players.length - 1] || bowlTeam.players[0] || { id: 'b-1', name: `${bowlTeam.shortName} Bowler 1`, role: 'Bowler' as const };
+    const sPlayer = batTeam.players[0] || { id: 'p-1', name: `${batTeam.name} Batter 1`, role: 'Batter' as const };
+    const nsPlayer = batTeam.players[1] || { id: 'p-2', name: `${batTeam.name} Batter 2`, role: 'Batter' as const };
+    const bPlayer = bowlTeam.players[bowlTeam.players.length - 1] || bowlTeam.players[0] || { id: 'b-1', name: `${bowlTeam.name} Bowler 1`, role: 'Bowler' as const };
 
     const upcomingMatch: CricketMatch = {
       id: `match-rpl-${Date.now()}`,
@@ -566,7 +600,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       return pool.find(
         (t) =>
           (t.sportId || 'cricket').toLowerCase() === sportId &&
-          (t.name.toLowerCase() === q || (t.shortName || '').toLowerCase() === q)
+          (t.name.toLowerCase() === q || (t.name || '').toLowerCase() === q)
       );
     };
 
@@ -591,9 +625,9 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       }
       const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 6));
       const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
-      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
-      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
-      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.shortName} Bowler 1`, role: 'Bowler' as const };
+      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.name} Batter 1`, role: 'Batter' as const };
+      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.name} Batter 2`, role: 'Batter' as const };
+      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.name} Bowler 1`, role: 'Bowler' as const };
 
       const upcomingMatch: CricketMatch = {
         id: `match-rpl-${baseTs}-${i}`,
@@ -783,7 +817,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       return pool.find(
         (t) =>
           (t.sportId || 'cricket').toLowerCase() === sportId &&
-          (t.name.toLowerCase() === q || (t.shortName || '').toLowerCase() === q)
+          (t.name.toLowerCase() === q || (t.name || '').toLowerCase() === q)
       );
     };
 
@@ -808,9 +842,9 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
       }
       const validOvers = Math.max(1, Math.min(50, Number(rowOvers) || 6));
       const mNum = Number(mNumRaw) || nextMatchNumber + createdCount;
-      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.shortName} Batter 1`, role: 'Batter' as const };
-      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.shortName} Batter 2`, role: 'Batter' as const };
-      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.shortName} Bowler 1`, role: 'Bowler' as const };
+      const sPlayer = tA.players[0] || { id: 'p-1', name: `${tA.name} Batter 1`, role: 'Batter' as const };
+      const nsPlayer = tA.players[1] || { id: 'p-2', name: `${tA.name} Batter 2`, role: 'Batter' as const };
+      const bPlayer = tB.players[tB.players.length - 1] || tB.players[0] || { id: 'b-1', name: `${tB.name} Bowler 1`, role: 'Bowler' as const };
 
       const upcomingMatch: CricketMatch = {
         id: `match-rpl-${baseTs}-${i}`,
@@ -1001,7 +1035,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                     >
                       {leagueFilteredTeams.map((team) => (
                         <option key={team.id} value={team.id}>
-                          {team.name} ({team.shortName}) — {formatLeagueTag(team.league)}
+                          {team.name} ({team.name}) — {formatLeagueTag(team.league)}
                         </option>
                       ))}
                     </select>
@@ -1034,11 +1068,18 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       }}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     >
-                      {leagueFilteredTeams.map((team) => (
-                        <option key={team.id} value={team.id} disabled={team.id === selectedTeamAId}>
-                          {team.name} ({team.shortName}) — {formatLeagueTag(team.league)} {team.id === selectedTeamAId ? '— (Selected as Team 1)' : ''}
-                        </option>
-                      ))}
+                      {leagueFilteredTeams.map((team) => {
+                        const teamA = leagueFilteredTeams.find((t: any) => t.id === selectedTeamAId) as any;
+                        const groupA = teamA?.group_name || teamA?.groupName || teamA?.group || '';
+                        const groupB = (team as any)?.group_name || (team as any)?.groupName || (team as any)?.group || '';
+                        const isLeagueStage = stage.toLowerCase().includes('league');
+                        const diffGroup = isLeagueStage && groupA && groupB && groupA !== groupB;
+                        return (
+                          <option key={team.id} value={team.id} disabled={team.id === selectedTeamAId || Boolean(diffGroup)}>
+                            {team.name} ({team.name}) — {formatLeagueTag(team.league)}{groupB ? ` [${groupB}]` : ''}{team.id === selectedTeamAId ? ' — (Selected as Team 1)' : diffGroup ? ' — (Different Group)' : ''}
+                          </option>
+                        );
+                      })}
                     </select>
 
                     <div className="pt-2 flex items-center space-x-2">
@@ -1239,16 +1280,18 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
                         Stage
                       </label>
-                      <input
-                        type="text"
+                      <select
                         value={stage}
                         onChange={(e) => {
                           const nextStage = e.target.value;
                           setStage(nextStage);
                           setOversInput(getDefaultOversForStage(nextStage));
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs"
-                      />
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs bg-white"
+                      >
+                        <option value="League Stage">League Stage</option>
+                        <option value="Knockout Stage">Knockout Stage</option>
+                      </select>
                     </div>
 
                     <div>
@@ -1269,7 +1312,14 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                               <button
                                 key={d.value}
                                 type="button"
-                                onClick={() => setScheduledAt(isSelected ? '' : `${d.value}T${currentTime || '18:00'}`)}
+                                onClick={() => {
+                                  if (isSelected) {
+                                    setScheduledAt('');
+                                  } else {
+                                    const nextTime = selectedSport === 'cricket' ? getNextCricketTimeForDate(d.value) : (currentTime || '18:00');
+                                    setScheduledAt(`${d.value}T${nextTime}`);
+                                  }
+                                }}
                                 className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                                   isSelected
                                     ? 'bg-slate-900 text-amber-300 border-slate-900'
@@ -1400,7 +1450,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shadow-xs"
                         style={{ backgroundColor: teamA.colorCode }}
                       >
-                        {teamA.shortName}
+                        {teamA.name}
                       </div>
                       <div>
                         <div className="font-extrabold text-sm text-slate-900">{teamA.name}</div>
@@ -1429,7 +1479,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shadow-xs"
                         style={{ backgroundColor: teamB.colorCode }}
                       >
-                        {teamB.shortName}
+                        {teamB.name}
                       </div>
                       <div>
                         <div className="font-extrabold text-sm text-slate-900">{teamB.name}</div>
@@ -1554,7 +1604,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-white text-xs shadow-2xs"
                         style={{ backgroundColor: battingTeam.colorCode }}
                       >
-                        {battingTeam.shortName}
+                        {battingTeam.name}
                       </div>
                       <div>
                         <h4 className="font-extrabold text-sm text-slate-900">{battingTeam.name}</h4>
@@ -1607,7 +1657,7 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                         className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-white text-xs shadow-2xs"
                         style={{ backgroundColor: bowlingTeam.colorCode }}
                       >
-                        {bowlingTeam.shortName}
+                        {bowlingTeam.name}
                       </div>
                       <div>
                         <h4 className="font-extrabold text-sm text-slate-900">{bowlingTeam.name}</h4>

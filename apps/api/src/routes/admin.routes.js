@@ -90,7 +90,7 @@ router.get('/admin/stats', requireAnyPermission(['dashboard']), async (req, res)
         const hasTshirt = gen.spectatorTshirt === 'Yes' || gen.extraTshirt === 'Yes';
         const specDates = gen.spectatorDates || gen.spectatorDays || [];
         const specDaysCount = Array.isArray(specDates) && specDates.length > 0 ? specDates.length : 1;
-        calculatedFee = (hasStay ? 3000 : (specDaysCount * 720)) + (hasTshirt ? 500 : 0);
+        calculatedFee = (gen.spectatorOption === 'single-day' ? 1100 : hasStay ? 3000 : (specDaysCount * 720)) + (hasTshirt ? 500 : 0);
       } else {
         const hasCricket = selected.some(s => s === 'cricket' || s === 'womens-sports' || s === 'kaccha-pakka');
     const hasFootballMultiSport = selected.includes('football') && hasCricket;
