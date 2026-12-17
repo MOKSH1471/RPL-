@@ -2212,7 +2212,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
           {/* Registration Mode Switcher: Player Pass vs 90’s Nostalgia Pass — Hidden on confirmation screen */}
           {!submittedData && (
             <div className="flex flex-col items-center justify-center mb-6 w-full px-1">
-              <div className="grid grid-cols-2 p-1 sm:p-1.5 rounded-2xl bg-slate-100 border border-slate-200/90 shadow-inner max-w-xl w-full gap-1 sm:gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 p-1 sm:p-1.5 rounded-2xl bg-slate-100 border border-slate-200/90 shadow-inner max-w-4xl w-full gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   disabled={isExistingPlayerRegistration && existingRegistrationType === 'spectator'}
@@ -2241,9 +2241,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
 
                 <button
                   type="button"
-                  disabled={isExistingPlayerRegistration && existingRegistrationType === 'player'}
+                  disabled={(isExistingPlayerRegistration && existingRegistrationType === 'player') || (cardResStatus !== null && cardResStatus !== 'PR')}
                   onClick={() => {
-                    if (isExistingPlayerRegistration && existingRegistrationType === 'player') return;
+                    if ((isExistingPlayerRegistration && existingRegistrationType === 'player') || (cardResStatus !== null && cardResStatus !== 'PR')) return;
                     setValue('registrationType', 'spectator', { shouldValidate: true });
                     setValue('selectedSports', ['spectator'], { shouldValidate: true });
                     setSelectedSports(['spectator']);
@@ -2254,70 +2254,61 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     setSpectatorDates(['2026-12-25', '2026-12-26', '2026-12-27']);
                     setValue('extraTshirt', getValues('spectatorTshirt') || 'No', { shouldValidate: true });
                   }}
-                  title={isExistingPlayerRegistration && existingRegistrationType === 'player' ? 'You have registered as a Player and cannot switch to Spectator registration while modifying your entry.' : undefined}
-                  className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs md:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all text-center leading-tight ${isExistingPlayerRegistration && existingRegistrationType === 'player'
+                  title={
+                    isExistingPlayerRegistration && existingRegistrationType === 'player'
+                      ? 'You have registered as a Player and cannot switch to Spectator registration while modifying your entry.'
+                      : cardResStatus !== null && cardResStatus !== 'PR'
+                        ? 'Research Centre Residents Only (PR Card Holders)'
+                        : undefined
+                  }
+                  className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs md:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all text-center leading-tight ${(isExistingPlayerRegistration && existingRegistrationType === 'player') || (cardResStatus !== null && cardResStatus !== 'PR')
                     ? 'opacity-40 cursor-not-allowed text-slate-400'
-                    : isSpectator
+                    : isSpectator && currentSpectatorOption !== 'single-day'
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25 cursor-pointer'
                       : 'text-slate-600 hover:text-slate-900 cursor-pointer'
                     }`}
                 >
-                  <Sparkles className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isSpectator ? 'text-white' : 'text-slate-400'}`} />
-                  <span>90’s Nostalgia Pass</span>
+                  <Sparkles className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isSpectator && currentSpectatorOption !== 'single-day' ? 'text-white' : 'text-slate-400'}`} />
+                  <span className="flex flex-col items-center leading-tight">
+                    <span>90’s Nostalgia Pass</span>
+                    <span className={`text-[9px] sm:text-[10px] font-semibold ${isSpectator && currentSpectatorOption !== 'single-day' ? 'text-white/90' : 'text-slate-500'}`}>
+                      (For Research Centre Residents Only • Dec 25–27)
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isExistingPlayerRegistration && existingRegistrationType === 'player'}
+                  onClick={() => {
+                    if (isExistingPlayerRegistration && existingRegistrationType === 'player') return;
+                    setValue('registrationType', 'spectator', { shouldValidate: true });
+                    setValue('selectedSports', ['spectator'], { shouldValidate: true });
+                    setSelectedSports(['spectator']);
+                    setValue('accommodationRequired', 'No', { shouldValidate: true });
+                    setValue('spectatorOption', 'single-day', { shouldValidate: true });
+                    setValue('checkInDate', '2026-12-27', { shouldValidate: true });
+                    setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
+                    setSpectatorDates(['2026-12-27']);
+                    setValue('extraTshirt', getValues('spectatorTshirt') || 'No', { shouldValidate: true });
+                  }}
+                  title={isExistingPlayerRegistration && existingRegistrationType === 'player' ? 'You have registered as a Player and cannot switch to Spectator registration while modifying your entry.' : undefined}
+                  className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs md:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all text-center leading-tight ${isExistingPlayerRegistration && existingRegistrationType === 'player'
+                    ? 'opacity-40 cursor-not-allowed text-slate-400'
+                    : isSpectator && currentSpectatorOption === 'single-day'
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25 cursor-pointer'
+                      : 'text-slate-600 hover:text-slate-900 cursor-pointer'
+                    }`}
+                >
+                  <Sparkles className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isSpectator && currentSpectatorOption === 'single-day' ? 'text-white' : 'text-slate-400'}`} />
+                  <span className="flex flex-col items-center leading-tight">
+                    <span className="whitespace-nowrap">Dhamakedar Super Pass</span>
+                    <span className={`text-[9px] sm:text-[10px] font-semibold ${isSpectator && currentSpectatorOption === 'single-day' ? 'text-white/90' : 'text-slate-500'}`}>
+                      (Single-day pass for ALL • Only for 27 December • No Stay)
+                    </span>
+                  </span>
                 </button>
               </div>
-
-              {isSpectator && (
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-2xl w-full">
-                  <button
-                    type="button"
-                    disabled={cardResStatus !== 'PR'}
-                    onClick={() => {
-                      if (cardResStatus !== 'PR') return;
-                      setValue('spectatorOption', 'with-stay', { shouldValidate: true });
-                      setValue('accommodationRequired', 'Yes', { shouldValidate: true });
-                      setValue('checkInDate', '2026-12-25', { shouldValidate: true });
-                      setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
-                      setSpectatorDates(['2026-12-25', '2026-12-26', '2026-12-27']);
-                    }}
-                    className={`p-3 rounded-2xl border-2 text-left transition-all ${cardResStatus !== 'PR'
-                      ? 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
-                      : currentSpectatorOption !== 'single-day'
-                        ? 'border-amber-500 bg-amber-50/70 shadow-sm cursor-pointer'
-                        : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
-                      }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-xs text-slate-900">Full 90’s Nostalgia Pass</span>
-                      <span className="font-mono font-black text-xs text-amber-800">₹3,000</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      {cardResStatus !== 'PR' ? 'Research Centre Residents Only • Dec 25–27' : 'Dec 25–27 • All Meals'}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setValue('spectatorOption', 'single-day', { shouldValidate: true });
-                      setValue('accommodationRequired', 'No', { shouldValidate: true });
-                      setValue('checkInDate', '2026-12-27', { shouldValidate: true });
-                      setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
-                      setSpectatorDates(['2026-12-27']);
-                    }}
-                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${currentSpectatorOption === 'single-day'
-                      ? 'border-amber-500 bg-amber-50/70 shadow-sm'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-xs text-slate-900">Dhamakedar Super Pass</span>
-                      <span className="font-mono font-black text-xs text-amber-800">₹1,100</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">Single-day pass • Only for 27 December (No Stay)</p>
-                  </button>
-                </div>
-              )}
 
               {/* Informative notice when registration mode switching is locked on edit */}
               {isExistingPlayerRegistration && existingRegistrationType && (
@@ -3233,23 +3224,13 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="flex items-center space-x-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                    <Home className="w-3.5 h-3.5 text-slate-600" />
-                    <span>{isSpectator ? 'Spectator Stay Option' : getFieldLabel('accommodation_required', 'Accommodation Required')}</span>
-                    <span className="text-pink-600">*</span>
-                  </label>
-                  {isSpectator ? (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <Home className="w-4 h-4 text-amber-700" />
-                        <span>Stay Package</span>
-                      </span>
-                      <span className="font-mono font-black text-amber-900 bg-amber-200/80 px-2.5 py-0.5 rounded text-[11px] border border-amber-300">
-                        {currentSpectatorOption === 'single-day' ? 'No Stay (27 Dec Only)' : 'With Stay (₹3,000)'}
-                      </span>
-                    </div>
-                  ) : (
+                {!isSpectator && (
+                  <div>
+                    <label className="flex items-center space-x-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                      <Home className="w-3.5 h-3.5 text-slate-600" />
+                      <span>{getFieldLabel('accommodation_required', 'Accommodation Required')}</span>
+                      <span className="text-pink-600">*</span>
+                    </label>
                     <OptionSelector
                       options={[
                         { value: 'No', label: 'No, Self-Arranged' },
@@ -3266,8 +3247,8 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                       activeColor="bg-slate-900"
                       activeTextColor="text-white"
                     />
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Spectator Stay vs Day Pass Details Banner */}
                 {isSpectator ? (
