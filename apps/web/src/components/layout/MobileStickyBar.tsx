@@ -42,24 +42,21 @@ export const MobileStickyBar: React.FC<MobileStickyBarProps> = ({
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className="mb-2 p-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-2xl shadow-slate-900/20 space-y-1.5 ring-1 ring-black/5"
           >
-            {/* Player Registration Option */}
+            {/* Player Registration Option (Closed) */}
             <button
               type="button"
-              onClick={() => {
-                setIsOpen(false);
-                onRegisterClick();
-              }}
-              className="w-full p-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/5 hover:from-amber-500/20 hover:to-orange-500/20 border border-amber-300/80 active:scale-98 flex items-center gap-3 text-left transition-all cursor-pointer"
+              disabled
+              className="w-full p-2.5 rounded-xl border border-slate-200 flex items-center gap-3 text-left opacity-55 cursor-not-allowed"
             >
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center font-bold shrink-0">
                 <Trophy className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-extrabold text-xs text-slate-900 flex items-center justify-between">
+                <div className="font-extrabold text-xs text-slate-600 flex items-center justify-between">
                   <span>Player Registration</span>
-                  <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-amber-100 text-amber-900 border border-amber-300">Sports</span>
+                  <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-slate-100 text-slate-600 border border-slate-200">Reg Closed</span>
                 </div>
-                <p className="text-[10.5px] text-slate-600 truncate mt-0.5">Cricket, Football, TT, Carrom & more</p>
+                <p className="text-[10.5px] text-slate-400 truncate mt-0.5">Player registrations are closed</p>
               </div>
             </button>
 

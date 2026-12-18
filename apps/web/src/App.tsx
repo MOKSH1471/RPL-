@@ -283,7 +283,7 @@ export function App() {
     return <FAQPage onBackToHome={handleBackToHome} onRegisterClick={handleRegisterClick} onCheckPassClick={() => setIsCheckStatusOpen(true)} />;
   }
 
-  if (currentPage === 'rules' && isAdminPreview) {
+  if (currentPage === 'rules') {
     return (
       <RulesPage
         onBackToHome={handleBackToHome}
@@ -391,13 +391,6 @@ export function App() {
             ) : (
               <ScorecardPage onBackToHome={handleBackToHome} />
             )
-          ) : currentPage === 'rules' ? (
-            <PostAuctionLockedPage
-              type="rules"
-              onBackToHome={handleBackToHome}
-              onUnlocked={() => setIsAdminPreview(true)}
-              onRegisterClick={handleRegisterClick}
-            />
           ) : (
             <>
               <HeroSection

@@ -2212,32 +2212,8 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
           {/* Registration Mode Switcher: Player Pass vs 90’s Nostalgia Pass — Hidden on confirmation screen */}
           {!submittedData && (
             <div className="flex flex-col items-center justify-center mb-6 w-full px-1">
-              <div className="grid grid-cols-1 sm:grid-cols-3 p-1 sm:p-1.5 rounded-2xl bg-slate-100 border border-slate-200/90 shadow-inner max-w-4xl w-full gap-1 sm:gap-1.5">
-                <button
-                  type="button"
-                  disabled={isExistingPlayerRegistration && existingRegistrationType === 'spectator'}
-                  onClick={() => {
-                    if (isExistingPlayerRegistration && existingRegistrationType === 'spectator') return;
-                    setValue('registrationType', 'player', { shouldValidate: true });
-                    setValue('accommodationRequired', 'No', { shouldValidate: true });
-                    setValue('checkInDate', '2026-12-25', { shouldValidate: true });
-                    setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
-                    if (selectedSports.includes('spectator') || selectedSports.length === 0) {
-                      setValue('selectedSports', ['cricket'], { shouldValidate: true });
-                      setSelectedSports(['cricket']);
-                    }
-                  }}
-                  title={isExistingPlayerRegistration && existingRegistrationType === 'spectator' ? 'You have registered as a Spectator and cannot switch to Player registration while modifying your entry.' : undefined}
-                  className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs md:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all text-center leading-tight ${isExistingPlayerRegistration && existingRegistrationType === 'spectator'
-                    ? 'opacity-40 cursor-not-allowed text-slate-400'
-                    : !isSpectator
-                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25 cursor-pointer'
-                      : 'text-slate-600 hover:text-slate-900 cursor-pointer'
-                    }`}
-                >
-                  <Trophy className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${!isSpectator ? 'text-white' : 'text-slate-400'}`} />
-                  <span>Player Registration</span>
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 p-1 sm:p-1.5 rounded-2xl bg-slate-100 border border-slate-200/90 shadow-inner max-w-2xl w-full gap-1 sm:gap-1.5">
+                {/* Player Registration tab hidden */}
 
                 <button
                   type="button"

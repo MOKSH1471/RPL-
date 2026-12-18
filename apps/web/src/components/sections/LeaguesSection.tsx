@@ -34,8 +34,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
             className="flex flex-col"
           >
             <div
-              onClick={() => onSelectLeague('cricket')}
-              className="group cursor-pointer p-6 sm:p-8 rounded-3xl bg-[#FEFCE8] border-2 border-amber-300 hover:border-amber-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
+              className="group  p-6 sm:p-8 rounded-3xl bg-[#FEFCE8] border-2 border-amber-300 hover:border-amber-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
             >
               <div>
                 <div className="flex items-center justify-between gap-1.5 mb-3">
@@ -57,17 +56,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectLeague('cricket');
-                }}
-                className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white flex items-center justify-center space-x-1.5 transition-all shadow-md active:scale-95 touch-manipulation min-h-[48px] whitespace-nowrap"
-              >
-                <span>Register for RPL Cricket League</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <button type="button" disabled className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md opacity-70 flex items-center justify-center transition-all min-h-[48px] whitespace-nowrap cursor-not-allowed"><span>Registration Closed</span></button>
             </div>
           </InView>
 
@@ -78,8 +67,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
             className="flex flex-col"
           >
             <div
-              onClick={() => onSelectLeague('womens')}
-              className="group cursor-pointer p-6 sm:p-8 rounded-3xl bg-[#FDF2F8] border border-pink-200 hover:border-pink-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
+              className="group  p-6 sm:p-8 rounded-3xl bg-[#FDF2F8] border border-pink-200 hover:border-pink-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
             >
               <div>
                 <div className="flex items-center justify-between gap-1.5 mb-3">
@@ -101,17 +89,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectLeague('womens');
-                }}
-                className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-[11px] xs:text-xs sm:text-sm bg-pink-600 hover:bg-pink-700 text-white flex items-center justify-center space-x-1.5 transition-all shadow-md active:scale-95 touch-manipulation min-h-[48px] whitespace-nowrap"
-              >
-                <span>Register for Women's Cricket League</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <button type="button" disabled className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-md opacity-70 flex items-center justify-center transition-all min-h-[48px] whitespace-nowrap cursor-not-allowed"><span>Registration Closed</span></button>
             </div>
           </InView>
 
@@ -122,8 +100,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
             className="flex flex-col"
           >
             <div
-              onClick={() => onSelectLeague('kaccha-pakka')}
-              className="group cursor-pointer p-6 sm:p-8 rounded-3xl bg-[#FFFBEB] border-2 border-orange-300 hover:border-orange-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
+              className="group  p-6 sm:p-8 rounded-3xl bg-[#FFFBEB] border-2 border-orange-300 hover:border-orange-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
             >
               <div>
                 <div className="flex items-center justify-between gap-1.5 mb-3">
@@ -145,17 +122,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectLeague('kaccha-pakka');
-                }}
-                className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white flex items-center justify-center space-x-1.5 transition-all shadow-md active:scale-95 touch-manipulation min-h-[48px] whitespace-nowrap"
-              >
-                <span>Register for Kaccha Pakka League</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <button type="button" disabled className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md opacity-70 flex items-center justify-center transition-all min-h-[48px] whitespace-nowrap cursor-not-allowed"><span>Registration Closed</span></button>
             </div>
           </InView>
         </div>
@@ -169,8 +136,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
             className="flex flex-col"
           >
             <div
-              onClick={() => onSelectLeague('football')}
-              className="group cursor-pointer p-6 sm:p-8 rounded-3xl bg-[#ECFDF5] border border-emerald-200 hover:border-emerald-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
+              className="group  p-6 sm:p-8 rounded-3xl bg-[#ECFDF5] border border-emerald-200 hover:border-emerald-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
             >
               <div>
                 <div className="flex items-center justify-between gap-1.5 mb-3">
@@ -189,17 +155,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectLeague('football');
-                }}
-                className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center space-x-2 transition-all shadow-md active:scale-95 touch-manipulation min-h-[48px] whitespace-nowrap"
-              >
-                <span>Register for Football League</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <button type="button" disabled className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md opacity-70 flex items-center justify-center transition-all min-h-[48px] whitespace-nowrap cursor-not-allowed"><span>Registration Closed</span></button>
             </div>
           </InView>
 
@@ -210,8 +166,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
             className="flex flex-col"
           >
             <div
-              onClick={() => onSelectLeague('table-tennis')}
-              className="group cursor-pointer p-6 sm:p-8 rounded-3xl bg-[#F0F9FF] border-2 border-sky-200 hover:border-sky-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
+              className="group  p-6 sm:p-8 rounded-3xl bg-[#F0F9FF] border-2 border-sky-200 hover:border-sky-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
             >
               <div>
                 <div className="flex items-center justify-between gap-1.5 mb-3">
@@ -230,17 +185,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectLeague('table-tennis');
-                }}
-                className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-sky-600 hover:bg-sky-700 text-white flex items-center justify-center space-x-2 transition-all shadow-md active:scale-95 touch-manipulation min-h-[48px] whitespace-nowrap"
-              >
-                <span>Register for Table Tennis League</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <button type="button" disabled className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md opacity-70 flex items-center justify-center transition-all min-h-[48px] whitespace-nowrap cursor-not-allowed"><span>Registration Closed</span></button>
             </div>
           </InView>
 
@@ -251,8 +196,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
             className="flex flex-col"
           >
             <div
-              onClick={() => onSelectLeague('carrom')}
-              className="group cursor-pointer p-6 sm:p-8 rounded-3xl bg-[#FAF5FF] border-2 border-purple-200 hover:border-purple-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
+              className="group  p-6 sm:p-8 rounded-3xl bg-[#FAF5FF] border-2 border-purple-200 hover:border-purple-500 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between h-full shadow-md touch-manipulation"
             >
               <div>
                 <div className="flex items-center justify-between gap-1.5 mb-3">
@@ -271,17 +215,7 @@ export const LeaguesSection: React.FC<LeaguesSectionProps> = ({ onSelectLeague }
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectLeague('carrom');
-                }}
-                className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center space-x-2 transition-all shadow-md active:scale-95 touch-manipulation min-h-[48px] whitespace-nowrap"
-              >
-                <span>Register for Carrom League</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <button type="button" disabled className="w-full py-3.5 px-3 sm:px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-purple-500 to-violet-600 text-white shadow-md opacity-70 flex items-center justify-center transition-all min-h-[48px] whitespace-nowrap cursor-not-allowed"><span>Registration Closed</span></button>
             </div>
           </InView>
         </div>

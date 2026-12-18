@@ -107,13 +107,11 @@ export const Footer: React.FC<FooterProps> = ({ onRegisterClick, onCheckPassClic
                   Connect with RPL
                 </a>
               </li>
-              {isAdminPreview && (
-                <li>
-                  <a href="#/rules" className="hover:text-amber-600 transition-colors">
-                    Rules &amp; Regulations
-                  </a>
-                </li>
-              )}
+              <li>
+                <a href="#/rules" className="hover:text-amber-600 transition-colors">
+                  Rules &amp; Regulations
+                </a>
+              </li>
               <li>
                 <a href="#/faq" className="hover:text-amber-600 transition-colors">
                   Frequently Asked Questions (FAQ)

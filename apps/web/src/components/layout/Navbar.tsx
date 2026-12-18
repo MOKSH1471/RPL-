@@ -142,11 +142,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'schedule', label: 'Schedule', href: '#/schedule', isRoute: true },
     { id: 'gallery', label: 'Gallery', href: '#gallery' },
     { id: 'connect', label: 'Connect with RPL', href: '#connect' },
-    { id: 'rules', label: 'Rules', href: '#/rules', isRoute: true, adminOnly: true },
+    { id: 'rules', label: 'Rules', href: '#/rules', isRoute: true },
     { id: 'faq', label: 'FAQ', href: '#/faq', isRoute: true },
   ];
 
-  const navItems = allNavItems.filter((item) => !item.adminOnly || isAdminPreview);
+  const navItems = allNavItems;
 
   const handleItemClick = (
     item: { id: string; label: string; href: string; isRoute?: boolean },
@@ -365,24 +365,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="absolute right-0 top-full pt-2 w-72 z-50 pointer-events-auto"
                     >
                       <div className="p-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-2xl shadow-slate-900/15 space-y-1.5 ring-1 ring-black/5">
-                        {/* Option 1: Player Registration */}
+                        {/* Option 1: Player Registration (Closed) */}
                         <button
                           type="button"
-                          onClick={() => {
-                            setRegisterDropdownOpen(false);
-                            onRegisterClick();
-                          }}
-                          className="w-full p-2.5 rounded-xl hover:bg-amber-50/80 active:bg-amber-100/70 border border-transparent hover:border-amber-200/70 flex items-center gap-3 text-left transition-all cursor-pointer group"
+                          disabled
+                          className="w-full p-2.5 rounded-xl border border-transparent flex items-center gap-3 text-left opacity-55 cursor-not-allowed"
                         >
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center font-bold shadow-xs shrink-0 group-hover:scale-105 transition-transform">
+                          <div className="w-9 h-9 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center font-bold shrink-0">
                             <Trophy className="w-4 h-4" />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="font-extrabold text-xs text-slate-900 flex items-center justify-between">
+                            <div className="font-extrabold text-xs text-slate-600 flex items-center justify-between">
                               <span>Player Registration</span>
-                              <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-amber-100 text-amber-900 border border-amber-200">Sports</span>
+                              <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-slate-100 text-slate-600 border border-slate-200">Reg Closed</span>
                             </div>
-                            <p className="text-[10px] text-slate-500 truncate mt-0.5">Cricket, Football, TT, Carrom & more</p>
+                            <p className="text-[10px] text-slate-400 truncate mt-0.5">Player registrations are closed</p>
                           </div>
                         </button>
 
@@ -517,15 +514,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="pt-2 border-t border-slate-100 space-y-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        document.body.style.overflow = '';
-                        setMobileMenuOpen(false);
-                        onRegisterClick();
-                      }}
-                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 hover:from-amber-400 hover:to-pink-400 text-white font-extrabold text-xs uppercase tracking-wider shadow-sm active:scale-98 transition-all flex items-center justify-center space-x-2 cursor-pointer min-h-[42px]"
+                      disabled
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-200 text-slate-500 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center space-x-2 cursor-not-allowed min-h-[42px]"
                     >
-                      <span>Player Registration</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <span>Player Registration (Closed)</span>
                     </button>
                     <button
                       type="button"
