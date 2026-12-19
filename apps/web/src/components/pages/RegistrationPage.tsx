@@ -319,7 +319,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
   onBackToHome,
   onOpenCheckStatus,
 }) => {
-  const isInitialSpectator = initialLeague === 'spectator';
+  const isInitialSpectator = true;
   const initialGender = initialLeague === 'womens' ? 'Female' : 'Male';
 
   // Normalize initial sport
@@ -464,21 +464,14 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       document.body.scrollTop = 0;
     }, 20);
 
-    if (initialLeague === 'spectator') {
-      setValue('registrationType', 'spectator', { shouldValidate: true });
-      setValue('selectedSports', ['spectator' as any], { shouldValidate: true });
-      setSelectedSports(['spectator' as any]);
-      setValue('accommodationRequired', 'Yes', { shouldValidate: true });
-      setValue('spectatorOption', 'with-stay', { shouldValidate: true });
-      setValue('checkInDate', '2026-12-25', { shouldValidate: true });
-      setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
-      setSpectatorDates(['2026-12-25', '2026-12-26', '2026-12-27']);
-    } else {
-      setValue('registrationType', 'player', { shouldValidate: true });
-      const sport = mapInitialSport(initialLeague, initialGender, null);
-      setValue('selectedSports', [sport], { shouldValidate: true });
-      setSelectedSports([sport]);
-    }
+    setValue('registrationType', 'spectator', { shouldValidate: true });
+    setValue('selectedSports', ['spectator' as any], { shouldValidate: true });
+    setSelectedSports(['spectator' as any]);
+    setValue('accommodationRequired', 'Yes', { shouldValidate: true });
+    setValue('spectatorOption', 'with-stay', { shouldValidate: true });
+    setValue('checkInDate', '2026-12-25', { shouldValidate: true });
+    setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
+    setSpectatorDates(['2026-12-25', '2026-12-26', '2026-12-27']);
 
     return () => clearTimeout(t);
   }, [initialLeague]);
