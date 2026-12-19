@@ -11,6 +11,8 @@ interface ScorerKeypadProps {
   disabled?: boolean;
   isMaleToFemale?: boolean;
   onBatTouch?: (ranRuns?: number) => void;
+  isOverEnd?: boolean;
+  onPenaltyRuns?: (delta: number) => void;
 }
 
 export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
@@ -23,8 +25,10 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
   disabled = false,
   isMaleToFemale = false,
   onBatTouch,
+  isOverEnd = false,
+  onPenaltyRuns,
 }) => {
-  const [activeExtraModal, setActiveExtraModal] = useState<'none' | 'wide' | 'noball' | 'bye' | 'legbye' | 'battouch'>('none');
+  const [activeExtraModal, setActiveExtraModal] = useState<'none' | 'wide' | 'noball' | 'bye' | 'legbye' | 'battouch' | 'penalty'>('none');
   return (
     <div className={`bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-2xs space-y-3 ${disabled ? "opacity-40 pointer-events-none select-none" : ""}`}>
       {disabled && (
@@ -175,6 +179,37 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
         </div>
       )}
 
+
+      {activeExtraModal === 'penalty' && (
+        <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl space-y-2 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between text-[11px] font-bold text-rose-900">
+            <span>Penalty / Bonus Runs (End of Over):</span>
+            <button type="button" onClick={() => setActiveExtraModal('none')} className="text-rose-700 hover:text-rose-950 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
+          </div>
+          <div className="grid grid-cols-6 gap-1.5 font-bold text-xs">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <button
+                key={`plus-${n}`}
+                type="button"
+                onClick={() => { onPenaltyRuns?.(n); setActiveExtraModal('none'); }}
+                className="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+              >
+                +{n}
+              </button>
+            ))}
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <button
+                key={`minus-${n}`}
+                type="button"
+                onClick={() => { onPenaltyRuns?.(-n); setActiveExtraModal('none'); }}
+                className="py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+              >
+                -{n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── Row 2: Extras & Match Actions ── */}
       <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">

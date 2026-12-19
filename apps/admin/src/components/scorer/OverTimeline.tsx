@@ -13,6 +13,15 @@ export const OverTimeline: React.FC<OverTimelineProps> = ({ currentOverBalls, le
   const runsThisOver = currentOverBalls.reduce((acc, b) => acc + b.totalBallRuns, 0);
 
   const getBallStyle = (ball: BallEvent) => {
+    if ((ball as any).isPenalty) {
+      const sign = ball.totalBallRuns > 0 ? '+' : '';
+      return {
+        cls: ball.totalBallRuns >= 0
+          ? 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold'
+          : 'bg-rose-100 text-rose-900 border-rose-300 font-bold',
+        label: `PEN ${sign}${ball.totalBallRuns}`,
+      };
+    }
     if (ball.isWicket) {
       const prefix = ball.extraType === 'wide' ? 'Wd+' : ball.extraType === 'noball' ? 'Nb+' : ball.runsOffBat > 0 ? `${ball.runsOffBat}+` : '';
       return {

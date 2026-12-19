@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, UserRoundPlus, CheckCircle2, UserCheck, ArrowLeftRight } from 'lucide-react';
 import { CricketPlayer, LiveBatsman } from '@/types/cricket';
@@ -31,6 +31,13 @@ export const ChangeBatsmanModal: React.FC<ChangeBatsmanModalProps> = ({
 }) => {
   const [target, setTarget] = useState<'striker' | 'nonStriker'>(initialTarget);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setTarget(initialTarget);
+      setSelectedPlayerId('');
+    }
+  }, [isOpen, initialTarget]);
 
   useEscapeKey(isOpen, onClose);
 
@@ -147,6 +154,9 @@ export const ChangeBatsmanModal: React.FC<ChangeBatsmanModalProps> = ({
                   const isCurrent = player.id === currentOccupantId;
                   const isOther = player.id === otherOccupantId;
                   const isDismissed = inningsBatsmen.some((b) => b.playerId === player.id && b.isOut);
+                  const isRetired36 = inningsBatsmen.some(
+                    (b) => b.playerId === player.id && b.isRetiredAt36 && b.dismissalText === 'Retired (36+)'
+                  );
                   const isSelected = player.id === selectedPlayerId;
 
                   return (
@@ -180,6 +190,11 @@ export const ChangeBatsmanModal: React.FC<ChangeBatsmanModalProps> = ({
                             {isOther && (
                               <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-200 text-slate-700">
                                 At Other End
+                              </span>
+                            )}
+                            {isRetired36 && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                                Retired 36+
                               </span>
                             )}
                             {isDismissed && (
