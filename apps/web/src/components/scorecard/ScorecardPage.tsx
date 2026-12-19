@@ -5,6 +5,8 @@ import { MatchCard } from './MatchCard';
 import { MatchDetailsModal } from './MatchDetailsModal';
 import { StandingsTable } from './StandingsTable';
 import { LeadersStats } from './LeadersStats';
+import { BoundaryStrikeAnimation } from '@/components/ui/SixerStrikeAnimation';
+import { WicketStrikeAnimation } from '@/components/ui/WicketStrikeAnimation';
 import {
   Search,
   RefreshCw,
@@ -28,6 +30,54 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
   const [activeTab, setActiveTab] = useState<TabType>('matches');
   const [expandedMvpMatchId, setExpandedMvpMatchId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('live');
+  const [showBoundaryAnimation, setShowBoundaryAnimation] = useState(false);
+  const [boundaryRuns, setBoundaryRuns] = useState<4 | 6>(6);
+  const [boundaryAnimKey, setBoundaryAnimKey] = useState(0);
+  const [showWicketAnimation, setShowWicketAnimation] = useState(false);
+  const [wicketAnimKey, setWicketAnimKey] = useState(0);
+  const lastSeenLiveBallsRef = useRef<Record<string, string>>({});
+  const isInitialLiveMountRef = useRef(true);
+
+  useEffect(() => {
+    const liveMatches = matches.filter((m) => m.status === 'live');
+    if (liveMatches.length === 0) return;
+
+    if (isInitialLiveMountRef.current) {
+      for (const m of liveMatches) {
+        const inn = m.currentInningsNumber === 1 ? m.innings1 : m.innings2;
+        const latestBall = inn?.balls?.[0];
+        if (latestBall) lastSeenLiveBallsRef.current[m.id] = latestBall.id;
+      }
+      isInitialLiveMountRef.current = false;
+      return;
+    }
+
+    for (const m of liveMatches) {
+      const inn = m.currentInningsNumber === 1 ? m.innings1 : m.innings2;
+      const latestBall = inn?.balls?.[0];
+      if (latestBall && latestBall.id !== lastSeenLiveBallsRef.current[m.id]) {
+        lastSeenLiveBallsRef.current[m.id] = latestBall.id;
+        // Only play on the list page when the details modal is closed (modal plays its own)
+        if (!document.querySelector('[data-match-modal-open="true"]')) {
+          if (latestBall.isWicket || (latestBall.wicketType && latestBall.wicketType !== 'none')) {
+            setShowBoundaryAnimation(false);
+            setWicketAnimKey((k) => k + 1);
+            setShowWicketAnimation(true);
+          } else if (latestBall.runsOffBat === 6) {
+            setShowWicketAnimation(false);
+            setBoundaryRuns(6);
+            setBoundaryAnimKey((k) => k + 1);
+            setShowBoundaryAnimation(true);
+          } else if (latestBall.runsOffBat === 4) {
+            setShowWicketAnimation(false);
+            setBoundaryRuns(4);
+            setBoundaryAnimKey((k) => k + 1);
+            setShowBoundaryAnimation(true);
+          }
+        }
+      }
+    }
+  }, [matches]);
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
   const [selectedLeague, setSelectedLeague] = useState<string>('all');
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
@@ -992,6 +1042,21 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
         </div>
       )}
       </main>
+
+      {showBoundaryAnimation && (
+        <BoundaryStrikeAnimation
+          key={boundaryAnimKey}
+          runs={boundaryRuns}
+          onComplete={() => setShowBoundaryAnimation(false)}
+        />
+      )}
+
+      {showWicketAnimation && (
+        <WicketStrikeAnimation
+          key={wicketAnimKey}
+          onComplete={() => setShowWicketAnimation(false)}
+        />
+      )}
     </div>
   );
 };

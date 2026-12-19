@@ -140,7 +140,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                   {/* Extras Row */}
                   <tr className="bg-slate-50/70 font-semibold text-xs text-slate-700">
                     <td colSpan={2} className="py-2 px-3 sm:px-4">
-                      Extras (wd {innings.extras.wides}, nb {innings.extras.noballs}, b {innings.extras.byes}, lb {innings.extras.legbyes}, bonus {innings.extras.bonus || 0})
+                      Extras (wd {innings.extras.wides}, nb {innings.extras.noballs}, b {innings.extras.byes}, lb {innings.extras.legbyes}, bonus {innings.extras.bonus || 0}, penalty {((innings.extras as any).penalty || 0) > 0 ? `+${(innings.extras as any).penalty}` : ((innings.extras as any).penalty || 0)})
                     </td>
                     <td className="py-2 px-2 text-right font-mono font-bold">
                       {innings.extras.total}

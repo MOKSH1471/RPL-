@@ -1446,11 +1446,27 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       </span>
                     )}
                     <div className="flex items-center space-x-3">
+                      <img
+                        src={teamA.logoUrl || `/team-logos/${teamA.name}.png`}
+                        alt={teamA.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.triedLocal) {
+                            img.dataset.triedLocal = '1';
+                            img.src = `/team-logos/${teamA.name.replace('Bachchan', 'Bachan')}.png`;
+                            return;
+                          }
+                          img.style.display = 'none';
+                          const fallback = img.nextElementSibling as HTMLElement | null;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
+                        className="w-10 h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shadow-xs shrink-0"
+                      />
                       <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shadow-xs"
-                        style={{ backgroundColor: teamA.colorCode }}
+                        className="w-10 h-10 rounded-xl items-center justify-center font-black text-white text-base shadow-xs shrink-0"
+                        style={{ backgroundColor: teamA.colorCode, display: 'none' }}
                       >
-                        {teamA.name}
+                        {teamA.name.charAt(0)}
                       </div>
                       <div>
                         <div className="font-extrabold text-sm text-slate-900">{teamA.name}</div>
@@ -1475,11 +1491,27 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                       </span>
                     )}
                     <div className="flex items-center space-x-3">
+                      <img
+                        src={teamB.logoUrl || `/team-logos/${teamB.name}.png`}
+                        alt={teamB.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.triedLocal) {
+                            img.dataset.triedLocal = '1';
+                            img.src = `/team-logos/${teamB.name.replace('Bachchan', 'Bachan')}.png`;
+                            return;
+                          }
+                          img.style.display = 'none';
+                          const fallback = img.nextElementSibling as HTMLElement | null;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
+                        className="w-10 h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shadow-xs shrink-0"
+                      />
                       <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-base shadow-xs"
-                        style={{ backgroundColor: teamB.colorCode }}
+                        className="w-10 h-10 rounded-xl items-center justify-center font-black text-white text-base shadow-xs shrink-0"
+                        style={{ backgroundColor: teamB.colorCode, display: 'none' }}
                       >
-                        {teamB.name}
+                        {teamB.name.charAt(0)}
                       </div>
                       <div>
                         <div className="font-extrabold text-sm text-slate-900">{teamB.name}</div>
@@ -1600,11 +1632,27 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <div className="flex items-center space-x-2">
+                      <img
+                        src={battingTeam.logoUrl || `/team-logos/${battingTeam.name}.png`}
+                        alt={battingTeam.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.triedLocal) {
+                            img.dataset.triedLocal = '1';
+                            img.src = `/team-logos/${battingTeam.name.replace('Bachchan', 'Bachan')}.png`;
+                            return;
+                          }
+                          img.style.display = 'none';
+                          const fallback = img.nextElementSibling as HTMLElement | null;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
+                        className="w-7 h-7 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shadow-2xs shrink-0"
+                      />
                       <div
-                        className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-white text-xs shadow-2xs"
-                        style={{ backgroundColor: battingTeam.colorCode }}
+                        className="w-7 h-7 rounded-lg items-center justify-center font-black text-white text-xs shadow-2xs shrink-0"
+                        style={{ backgroundColor: battingTeam.colorCode, display: 'none' }}
                       >
-                        {battingTeam.name}
+                        {battingTeam.name.charAt(0)}
                       </div>
                       <div>
                         <h4 className="font-extrabold text-sm text-slate-900">{battingTeam.name}</h4>
@@ -1653,11 +1701,27 @@ export const MatchSchedulingWizard: React.FC<MatchSchedulingWizardProps> = ({
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <div className="flex items-center space-x-2">
+                      <img
+                        src={bowlingTeam.logoUrl || `/team-logos/${bowlingTeam.name}.png`}
+                        alt={bowlingTeam.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.triedLocal) {
+                            img.dataset.triedLocal = '1';
+                            img.src = `/team-logos/${bowlingTeam.name.replace('Bachchan', 'Bachan')}.png`;
+                            return;
+                          }
+                          img.style.display = 'none';
+                          const fallback = img.nextElementSibling as HTMLElement | null;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
+                        className="w-7 h-7 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shadow-2xs shrink-0"
+                      />
                       <div
-                        className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-white text-xs shadow-2xs"
-                        style={{ backgroundColor: bowlingTeam.colorCode }}
+                        className="w-7 h-7 rounded-lg items-center justify-center font-black text-white text-xs shadow-2xs shrink-0"
+                        style={{ backgroundColor: bowlingTeam.colorCode, display: 'none' }}
                       >
-                        {bowlingTeam.name}
+                        {bowlingTeam.name.charAt(0)}
                       </div>
                       <div>
                         <h4 className="font-extrabold text-sm text-slate-900">{bowlingTeam.name}</h4>

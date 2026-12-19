@@ -107,6 +107,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
   return (
     <div
+      data-match-modal-open="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
     >
@@ -220,8 +221,8 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                       <span className="text-[10px] text-slate-500 font-semibold mr-1">Over:</span>
                       {(() => {
                         const deliveries = innings.currentOverBalls && innings.currentOverBalls.length > 0
-                          ? innings.currentOverBalls
-                          : innings.balls.slice(0, 6).reverse();
+                          ? innings.currentOverBalls.filter((b: any) => !b.isPenalty)
+                          : innings.balls.filter((b: any) => !b.isPenalty).slice(0, 6).reverse();
                         if (deliveries.length === 0) return <span className="text-slate-400 text-xs font-mono">-</span>;
                         return deliveries.map((b, i) => {
                           let badgeClass = 'bg-white text-slate-700 border-slate-200';
@@ -395,7 +396,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                   <div className="p-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
                     <span className="text-[11px] truncate pr-2">
                       Extras: <strong className="text-slate-900">{innings.extras.total}</strong>{' '}
-                      (w {innings.extras.wides}, nb {innings.extras.noballs}, b {innings.extras.byes}, lb {innings.extras.legbyes})
+                      (w {innings.extras.wides}, nb {innings.extras.noballs}, b {innings.extras.byes}, lb {innings.extras.legbyes}, bonus {(innings.extras as any).bonus || 0}, penalty {((innings.extras as any).penalty || 0) > 0 ? `+${(innings.extras as any).penalty}` : ((innings.extras as any).penalty || 0)})
                     </span>
                     <span className="font-black text-slate-900 shrink-0 font-mono">
                       Total: {innings.totalRuns}/{innings.totalWickets} ({formatOvers(innings.legalBallsBowled)} Ov)
@@ -542,8 +543,10 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                 </div>
               ) : (
                 (() => {
+                  const penaltyBalls = innings.balls.filter((b: any) => b.isPenalty);
                   const overGroups: { overNum: number; balls: typeof innings.balls }[] = [];
                   for (const b of innings.balls) {
+                    if ((b as any).isPenalty) continue;
                     const last = overGroups[overGroups.length - 1];
                     if (last && last.overNum === b.overNumber) {
                       last.balls.push(b);
@@ -551,7 +554,17 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                       overGroups.push({ overNum: b.overNumber, balls: [b] });
                     }
                   }
-                  return overGroups.map((grp) => {
+                  return (
+                    <>
+                      {penaltyBalls.map((pb: any) => (
+                        <div key={pb.id} className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 flex items-center justify-between text-xs">
+                          <span className="font-extrabold text-rose-900">Innings Penalty</span>
+                          <span className="font-mono font-black text-rose-800">
+                            {pb.totalBallRuns > 0 ? `+${pb.totalBallRuns}` : pb.totalBallRuns} runs
+                          </span>
+                        </div>
+                      ))}
+                      {overGroups.map((grp) => {
                     const overRuns = grp.balls.reduce((s, b) => s + (b.totalBallRuns || 0), 0);
                     const overType = (innings as any).specialOvers?.[grp.overNum];
                     const bowlerName = grp.balls[0]?.bowlerName || '';
@@ -674,7 +687,9 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                         })}
                       </div>
                     );
-                  });
+                  })}
+                    </>
+                  );
                 })()
               )}
             </div>

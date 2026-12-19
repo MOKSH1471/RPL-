@@ -15,6 +15,7 @@ interface ChangeBowlerModalProps {
   bowlerRecords: LiveBowler[];
   isOverEndPrompt?: boolean;
   oversPerSide?: number;
+  specialOverWarning?: string;
   onSelectBowler: (bowlerId: string) => void;
 }
 
@@ -27,6 +28,7 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
   bowlerRecords,
   isOverEndPrompt = false,
   oversPerSide = 10,
+  specialOverWarning,
   onSelectBowler,
 }) => {
   const [selectedId, setSelectedId] = useState<string>('');
@@ -85,6 +87,12 @@ export const ChangeBowlerModal: React.FC<ChangeBowlerModalProps> = ({
             {isOverEndPrompt && (
               <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-semibold flex items-center justify-between">
                 <span>Over completed. Consecutive overs by same bowler disallowed.</span>
+              </div>
+            )}
+
+            {specialOverWarning && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs leading-relaxed">
+                {specialOverWarning}
               </div>
             )}
 
