@@ -40,7 +40,7 @@ function buildWhatsAppConfirmationPayload({ recipientPhone, playerName, registra
             { type: 'text', text: registrationId },
             { type: 'text', text: sportsStr },
             { type: 'text', text: `₹${amount}` },
-            { type: 'text', text: passUrl || 'https://rpl-s9.vercel.app' },
+            { type: 'text', text: passUrl || 'https://www.rpl.events' },
           ],
         },
       ],
@@ -75,7 +75,7 @@ test('Notification Payload: builds valid WhatsApp Cloud API template payload', (
     registrationId: 'reg_test_999',
     sports: ['cricket', 'badminton'],
     amount: 2900,
-    passUrl: 'https://rpl-s9.vercel.app/pass/reg_test_999',
+    passUrl: 'https://www.rpl.events/pass/reg_test_999',
   });
 
   assert.strictEqual(payload.messaging_product, 'whatsapp');
@@ -90,7 +90,7 @@ test('Notification Payload: builds valid WhatsApp Cloud API template payload', (
   assert.strictEqual(params[1].text, 'reg_test_999');
   assert.strictEqual(params[2].text, 'cricket, badminton');
   assert.strictEqual(params[3].text, '₹2900');
-  assert.strictEqual(params[4].text, 'https://rpl-s9.vercel.app/pass/reg_test_999');
+  assert.strictEqual(params[4].text, 'https://www.rpl.events/pass/reg_test_999');
 });
 
 test('Notification Payload: generates compliant wa.me deep links for direct contact', () => {

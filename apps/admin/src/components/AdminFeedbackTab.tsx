@@ -1195,7 +1195,7 @@ export function AdminFeedbackTab() {
                     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
                     const feedbackLink = isLocal
                       ? 'http://localhost:3000/#/feedback'
-                      : 'https://rpl-s9.vercel.app/#/feedback';
+                      : 'https://www.rpl.events/#/feedback';
                     const whatsappMsg = `Jai Sadgurudev Vandan! 🙏\n\nDear ${p.full_name || 'Participant'},\n\nWe would love to know your experience at Raj Premier League Season 9! Your feedback helps the organizing committee make future tournaments and ceremonies even better.\n\nTake 2 minutes to share your thoughts here:\n${feedbackLink}\n\nThank you!\nRPL Season 9 Organizing Committee`;
 
                     return (

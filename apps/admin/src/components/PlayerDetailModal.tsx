@@ -389,7 +389,7 @@ export function PlayerDetailModal({ player, availableTags, onClose, onRefresh }:
               {player.payment_status === 'pending' && (
                 <a
                   href={`https://wa.me/${String(player.mobile || '').replace(/\D/g, '').length === 10 ? '91' + String(player.mobile || '').replace(/\D/g, '') : String(player.mobile || '').replace(/\D/g, '')}?text=${encodeURIComponent(
-                    `Jai Sadgurudev Vandan! 🙏\n\nHi ${player.full_name}, your slot for RPL Season 9 is now open! Please click the link below to complete your payment and confirm your pass:\nhttps://rpl-s9.vercel.app/#/register?mobile=${String(player.mobile || '').replace(/\D/g, '').slice(-10)}`
+                    `Jai Sadgurudev Vandan! 🙏\n\nHi ${player.full_name}, your slot for RPL Season 9 is now open! Please click the link below to complete your payment and confirm your pass:\nhttps://www.rpl.events/#/register?mobile=${String(player.mobile || '').replace(/\D/g, '').slice(-10)}`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"

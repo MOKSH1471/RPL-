@@ -31,7 +31,7 @@ test('404 Handler: unknown route responds with structured JSON and 404 status', 
 test('CORS: responds with Access-Control-Allow-Origin header for browser clients', async () => {
   const res = await apiRequest('/api/sports', {
     headers: {
-      Origin: 'https://rpl-s9.vercel.app',
+      Origin: 'https://www.rpl.events',
     },
   });
 

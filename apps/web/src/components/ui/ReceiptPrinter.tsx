@@ -340,7 +340,7 @@ Status: ${hasPaymentProof ? 'PAYMENT SUCCESSFUL' : 'PAYMENT PENDING'}
   const handleWhatsAppShare = () => {
     const rawMobile = data.mobileNumber || '';
     const cleanMob = rawMobile.replace(/\D/g, '').slice(-10);
-    const domain = typeof window !== 'undefined' ? window.location.origin : 'https://rpl-s9.vercel.app';
+    const domain = typeof window !== 'undefined' ? window.location.origin : 'https://www.rpl.events';
     const passUrl = cleanMob ? `${domain}/?mobile=${cleanMob}` : domain;
 
     const message = [

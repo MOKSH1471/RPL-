@@ -4,6 +4,7 @@
  */
 
 const ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/(www\.)?rpl\.events$/,
   /^https:\/\/rpl.*\.vercel\.app$/,
   /^https:\/\/admin-rpl\.vercel\.app$/,
   /^https:\/\/rpl-s9\.vercel\.app$/,

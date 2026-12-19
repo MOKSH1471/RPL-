@@ -1095,7 +1095,7 @@ export function AdminRegistrationsTab({
                           {!isArchived && (!player.payment_status || player.payment_status === 'pending') && (
                             <a
                               href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
-                                `Jai Sadgurudev Vandan! 🙏\n\nHi ${player.full_name}, your slot for RPL Season 9 is open! Please click the link below to complete your payment and confirm your pass:\nhttps://rpl-s9.vercel.app/#/register?mobile=${String(player.mobile || '').replace(/\D/g, '').slice(-10)}`
+                                `Jai Sadgurudev Vandan! 🙏\n\nHi ${player.full_name}, your slot for RPL Season 9 is open! Please click the link below to complete your payment and confirm your pass:\nhttps://www.rpl.events/#/register?mobile=${String(player.mobile || '').replace(/\D/g, '').slice(-10)}`
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
