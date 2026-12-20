@@ -28,6 +28,68 @@ router.get('/registration/card-status', async (req, res) => {
   }
 });
 
+// Public Endpoint: Read-only Stay / Room Allocation list (no sensitive contact fields)
+router.get('/stay', async (req, res) => {
+  try {
+    const [regs] = await db.query(`
+      SELECT r.id, r.full_name, r.mobile, r.payment_status, r.check_in_date, r.check_out_date, r.general_details, r.is_archived
+      FROM ${RPL_DB}.rpl_registrations r
+      ORDER BY r.submitted_at DESC
+    `);
+
+    const [bookings] = await db.query(`
+      SELECT cardno, roomno, checkin, checkout, status
+      FROM ${AASHRAY_DB}.room_booking
+      WHERE checkin >= '2026-12-24'
+        AND checkin <= '2026-12-28'
+        AND LOWER(COALESCE(status, '')) NOT IN ('admin cancelled', 'cancelled', 'checkedout')
+      ORDER BY createdAt DESC
+    `);
+
+    const seenMobiles = new Set();
+    const list = [];
+    for (const r of regs) {
+      const rawDigits = (r.mobile || '').replace(/\D/g, '');
+      const key = rawDigits.length > 10 ? rawDigits.slice(-10) : rawDigits;
+      const lookupKey = key || r.id;
+      if (seenMobiles.has(lookupKey)) continue;
+      seenMobiles.add(lookupKey);
+
+      let gen = {};
+      try {
+        gen = typeof r.general_details === 'string' ? JSON.parse(r.general_details || '{}') : (r.general_details || {});
+      } catch (e) {
+        gen = {};
+      }
+      const pStatus = String(r.payment_status || 'pending').toLowerCase();
+      if (r.is_archived || gen.isArchived || pStatus === 'waitlist') continue;
+      if ((gen.accommodationRequired || 'No') !== 'Yes') continue;
+
+      const userCardNo = gen.cardNo || null;
+      const fallbackCardNo = `RPL_${rawDigits}`;
+      const match = bookings.find(
+        (b) => (userCardNo && b.cardno === userCardNo) || b.cardno === fallbackCardNo
+      );
+
+      list.push({
+        id: r.id,
+        name: r.full_name || 'Participant',
+        centre: gen.centre || 'Unspecified',
+        gender: gen.gender || 'Male',
+        roomNo: match?.roomno || 'NA',
+        checkin: match?.checkin || r.check_in_date || '2026-12-25',
+        checkout: match?.checkout || r.check_out_date || '2026-12-27',
+        status: match?.status || 'pending',
+      });
+    }
+
+    res.json({ success: true, data: list });
+  } catch (error) {
+    logger.error('[PUBLIC STAY ERROR]:', error);
+    res.status(500).json({ success: false, error: 'Failed to load stay details.' });
+  }
+});
+
 // Public Endpoint: Get Registration Mode (open / waitlist / closed)
 router.get('/registration/status', async (req, res) => {
   try {

@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { updateRegistration, updatePaymentStatus, toggleArchiveRegistration } from '@/lib/api';
 import { getDriveDirectImageUrl } from '@/lib/exportUtils';
-import { formatDateTimeIST } from '@/lib/dateUtils';
+import { formatDateTimeIST, calculateAge } from '@/lib/dateUtils';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { normalizeCentreName } from '@/lib/centreUtils';
 import { PRESET_PLAYER_TAGS, getPlayerTags, getTagBadgeClass } from '@/lib/tagUtils';
@@ -70,7 +70,7 @@ export function PlayerDetailModal({ player, availableTags, onClose, onRefresh }:
           : ['2026-12-25']));
   const spectatorDayCount = Math.max(1, spectatorDatesList.length);
   const isSpectatorAll3Days = isSpectator && (hasStay || spectatorDatesList.length >= 3);
-  const spectatorDayFee = spectatorDayCount * 720;
+  const spectatorDayFee = gen.spectatorOption === 'single-day' ? 1100 : spectatorDayCount * 720;
   const spectatorCalculatedFee = (hasStay ? 3000 : spectatorDayFee) + (hasTshirt ? 500 : 0);
 
   const calculatedSportsCount = Math.max(1, selectedSportsList.length);
@@ -649,7 +649,14 @@ export function PlayerDetailModal({ player, availableTags, onClose, onRefresh }:
                   </div>
                   <div>
                     <span className="text-slate-400 font-medium block">DOB</span>
-                    <span className="font-bold text-slate-900">{gen.dateOfBirth || '-'}</span>
+                    <span className="font-bold text-slate-900">
+                      {gen.dateOfBirth || '-'}
+                      {calculateAge(gen.dateOfBirth) !== null && (
+                        <span className="text-slate-500 font-medium ml-1.5">
+                          ({calculateAge(gen.dateOfBirth)} yrs)
+                        </span>
+                      )}
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-400 font-medium block">Admin Tags</span>

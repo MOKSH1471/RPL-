@@ -44,6 +44,7 @@ import { ReceiptPrinterModal } from '@/components/ui/ReceiptPrinterModal';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { normalizeCentreName } from '@/lib/centreUtils';
 import { getPlayerTags, getTagBadgeClass, getAllKnownTags } from '@/lib/tagUtils';
+import { calculateAge } from '@/lib/dateUtils';
 
 
 export interface MasterFilterPreset {
@@ -64,6 +65,103 @@ interface AdminRegistrationsTabProps {
   onRefresh: () => void;
 }
 
+interface MultiSelectOption {
+  value: string;
+  label: string;
+}
+
+function MultiSelectDropdown({
+  label,
+  options,
+  selected,
+  onChange,
+}: {
+  label: string;
+  options: MultiSelectOption[];
+  selected: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [open]);
+
+  const toggle = (val: string) => {
+    if (selected.includes(val)) {
+      onChange(selected.filter((v) => v !== val));
+    } else {
+      onChange([...selected, val]);
+    }
+  };
+
+  const displayText =
+    selected.length === 0
+      ? label
+      : selected.length === 1
+        ? options.find((o) => o.value === selected[0])?.label || selected[0]
+        : `${label} (${selected.length})`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`px-2.5 py-2 border rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
+          selected.length > 0
+            ? 'bg-amber-50 border-amber-400 text-amber-950'
+            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        <span className="max-w-[130px] truncate">{displayText}</span>
+        <span className="text-[10px] text-slate-400">▾</span>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 sm:right-0 sm:left-auto mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl z-40 py-1.5 max-h-64 overflow-y-auto">
+          <div className="flex items-center justify-between px-3 py-1 border-b border-slate-100 mb-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">{label}</span>
+            {selected.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="text-[10px] font-bold text-amber-600 hover:text-amber-800 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {options.map((opt) => {
+            const checked = selected.includes(opt.value);
+            return (
+              <label
+                key={opt.value}
+                className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-amber-50/60 cursor-pointer select-none"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggle(opt.value)}
+                  className="rounded border-slate-300 text-amber-500 focus:ring-amber-400 cursor-pointer"
+                />
+                <span className={checked ? 'font-bold text-slate-900' : ''}>{opt.label}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdminRegistrationsTab({
   registrations,
   loading,
@@ -74,12 +172,22 @@ export function AdminRegistrationsTab({
 }: AdminRegistrationsTabProps) {
   const [searchTerm, setSearchTerm] = useState(initialFilterPreset?.search || '');
   const [debouncedSearch, setDebouncedSearch] = useState(initialFilterPreset?.search || '');
-  const [jerseyFilter, setJerseyFilter] = useState(initialFilterPreset?.jersey || 'all');
-  const [statusFilter, setStatusFilter] = useState(initialFilterPreset?.status || 'all');
-  const [sportFilter, setSportFilter] = useState(initialFilterPreset?.sport || 'all');
-  const [accFilter, setAccFilter] = useState(initialFilterPreset?.acc || 'all');
-  const [regTypeFilter, setRegTypeFilter] = useState<'all' | 'player' | 'spectator'>(initialFilterPreset?.regType || 'all');
-  const [tagFilter, setTagFilter] = useState<string>('all');
+  const [jerseyFilter, setJerseyFilter] = useState<string[]>(
+    initialFilterPreset?.jersey && initialFilterPreset.jersey !== 'all' ? [initialFilterPreset.jersey] : []
+  );
+  const [statusFilter, setStatusFilter] = useState<string[]>(
+    initialFilterPreset?.status && initialFilterPreset.status !== 'all' ? [initialFilterPreset.status] : []
+  );
+  const [sportFilter, setSportFilter] = useState<string[]>(
+    initialFilterPreset?.sport && initialFilterPreset.sport !== 'all' ? [initialFilterPreset.sport] : []
+  );
+  const [accFilter, setAccFilter] = useState<string[]>(
+    initialFilterPreset?.acc && initialFilterPreset.acc !== 'all' ? [initialFilterPreset.acc] : []
+  );
+  const [regTypeFilter, setRegTypeFilter] = useState<string[]>(
+    initialFilterPreset?.regType && initialFilterPreset.regType !== 'all' ? [initialFilterPreset.regType] : []
+  );
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [activeTagPopoverId, setActiveTagPopoverId] = useState<string | null>(null);
   const [customTagInput, setCustomTagInput] = useState('');
   const [savingTagId, setSavingTagId] = useState<string | null>(null);
@@ -91,11 +199,11 @@ export function AdminRegistrationsTab({
     if (initialFilterPreset) {
       setSearchTerm(initialFilterPreset.search || '');
       setDebouncedSearch(initialFilterPreset.search || '');
-      setStatusFilter(initialFilterPreset.status || 'all');
-      setSportFilter(initialFilterPreset.sport || 'all');
-      setAccFilter(initialFilterPreset.acc || 'all');
-      setRegTypeFilter(initialFilterPreset.regType || 'all');
-      setJerseyFilter(initialFilterPreset.jersey || 'all');
+      setStatusFilter(initialFilterPreset.status && initialFilterPreset.status !== 'all' ? [initialFilterPreset.status] : []);
+      setSportFilter(initialFilterPreset.sport && initialFilterPreset.sport !== 'all' ? [initialFilterPreset.sport] : []);
+      setAccFilter(initialFilterPreset.acc && initialFilterPreset.acc !== 'all' ? [initialFilterPreset.acc] : []);
+      setRegTypeFilter(initialFilterPreset.regType && initialFilterPreset.regType !== 'all' ? [initialFilterPreset.regType] : []);
+      setJerseyFilter(initialFilterPreset.jersey && initialFilterPreset.jersey !== 'all' ? [initialFilterPreset.jersey] : []);
       setCurrentPage(1);
       onConsumeFilterPreset?.();
     }
@@ -184,59 +292,64 @@ export function AdminRegistrationsTab({
     }
 
     // Status / Archive filter
-    if (statusFilter === 'archived') {
-      if (!isArchived) return false;
-    } else {
+    if (statusFilter.length === 0) {
       if (isArchived) return false; // Exclude archived from active roster views by default
-      if (statusFilter !== 'all') {
-        const pStatus = (r.payment_status || 'pending').toLowerCase();
-        if (pStatus !== statusFilter) return false;
-      }
+    } else {
+      const wantsArchived = statusFilter.includes('archived');
+      const otherStatuses = statusFilter.filter((s) => s !== 'archived');
+      const pStatus = (r.payment_status || 'pending').toLowerCase();
+      const matchesArchived = wantsArchived && isArchived;
+      const matchesActive = !isArchived && otherStatuses.includes(pStatus);
+      if (!matchesArchived && !matchesActive) return false;
     }
 
     // Sport filter
-    if (sportFilter !== 'all') {
-      if (sportFilter === '90s-nostalgia') {
-        const hasNostalgia =
-          (Array.isArray(sports) && sports.includes('90s-nostalgia')) ||
-          Boolean(gen.nostalgiaSport && gen.nostalgiaSport !== 'None') ||
-          Boolean(gen.nostalgia_sport && gen.nostalgia_sport !== 'None') ||
-          Boolean(r.sport_answers?.['90s-nostalgia']);
-        if (!hasNostalgia) return false;
-      } else if (!Array.isArray(sports) || !sports.includes(sportFilter)) {
-        return false;
-      }
+    if (sportFilter.length > 0) {
+      const matchesAnySport = sportFilter.some((sf) => {
+        if (sf === '90s-nostalgia') {
+          return (
+            (Array.isArray(sports) && sports.includes('90s-nostalgia')) ||
+            Boolean(gen.nostalgiaSport && gen.nostalgiaSport !== 'None') ||
+            Boolean(gen.nostalgia_sport && gen.nostalgia_sport !== 'None') ||
+            Boolean(r.sport_answers?.['90s-nostalgia'])
+          );
+        }
+        return Array.isArray(sports) && sports.includes(sf);
+      });
+      if (!matchesAnySport) return false;
     }
 
     // Participant Type filter (Player vs Spectator)
     const isSpectator = gen.registrationType === 'spectator' || (Array.isArray(sports) && sports.includes('spectator')) || r.sport_id === 'spectator';
-    if (regTypeFilter === 'player' && isSpectator) return false;
-    if (regTypeFilter === 'spectator' && !isSpectator) return false;
+    if (regTypeFilter.length > 0) {
+      const matchesType = regTypeFilter.includes(isSpectator ? 'spectator' : 'player');
+      if (!matchesType) return false;
+    }
 
     // Accommodation filter
-    if (accFilter !== 'all') {
+    if (accFilter.length > 0) {
       const acc = gen.accommodationRequired || 'No';
-      if (acc !== accFilter) return false;
+      if (!accFilter.includes(acc)) return false;
     }
 
     // Jersey Size filter
-    if (jerseyFilter !== 'all') {
+    if (jerseyFilter.length > 0) {
       const spectatorHasTshirt = gen.spectatorTshirt === 'Yes' || gen.extraTshirt === 'Yes';
       if (isSpectator && !spectatorHasTshirt) return false;
       let rawSize = (gen.tshirtSize || '').trim().toUpperCase();
       if (rawSize === 'XXL') rawSize = '2XL';
       if (rawSize === 'XXXL') rawSize = '3XL';
-      if (rawSize !== jerseyFilter && !rawSize.startsWith(jerseyFilter)) return false;
+      if (!jerseyFilter.some((jf) => rawSize === jf || rawSize.startsWith(jf))) return false;
     }
 
     // Admin Tag filter
-    if (tagFilter !== 'all') {
+    if (tagFilter.length > 0) {
       const playerTags = getPlayerTags(r);
-      if (tagFilter === 'untagged') {
-        if (playerTags.length > 0) return false;
-      } else if (!playerTags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())) {
-        return false;
-      }
+      const matchesTag = tagFilter.some((tf) => {
+        if (tf === 'untagged') return playerTags.length === 0;
+        return playerTags.some((t) => t.toLowerCase() === tf.toLowerCase());
+      });
+      if (!matchesTag) return false;
     }
 
     return true;
@@ -412,11 +525,11 @@ export function AdminRegistrationsTab({
           <button
             type="button"
             onClick={() => {
-              setStatusFilter(statusFilter === 'waitlist' ? 'all' : 'waitlist');
+              setStatusFilter(statusFilter.length === 1 && statusFilter[0] === 'waitlist' ? [] : ['waitlist']);
               setCurrentPage(1);
             }}
             className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer border ${
-              statusFilter === 'waitlist'
+              statusFilter.includes('waitlist')
                 ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
                 : 'bg-orange-50 text-orange-900 border-orange-200 hover:bg-orange-100'
             }`}
@@ -468,106 +581,95 @@ export function AdminRegistrationsTab({
 
           {/* Filter Dropdowns */}
           <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 w-full lg:w-auto">
-
-            {/* Participant Type Filter */}
-            <select
-              value={regTypeFilter}
-              onChange={(e) => {
-                setRegTypeFilter(e.target.value as 'all' | 'player' | 'spectator');
+            <MultiSelectDropdown
+              label="All Participants"
+              selected={regTypeFilter}
+              onChange={(next) => {
+                setRegTypeFilter(next);
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="all">All Participants</option>
-              <option value="player">🏃 Players Only</option>
-              <option value="spectator">🎟️ Spectators Only</option>
-            </select>
+              options={[
+                { value: 'player', label: '🏃 Players Only' },
+                { value: 'spectator', label: '🎟️ Spectators Only' },
+              ]}
+            />
 
-            {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
+            <MultiSelectDropdown
+              label="All Payments"
+              selected={statusFilter}
+              onChange={(next) => {
+                setStatusFilter(next);
                 setCurrentPage(1);
               }}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="all">All Payments</option>
-              <option value="pending">Pending Review</option>
-              <option value="waitlist">⏳ Waitlist</option>
-              <option value="approved">Approved / Verified</option>
-              <option value="rejected">Rejected</option>
-              <option value="archived">📦 Archived Records</option>
-            </select>
+              options={[
+                { value: 'pending', label: 'Pending Review' },
+                { value: 'waitlist', label: '⏳ Waitlist' },
+                { value: 'approved', label: 'Approved / Verified' },
+                { value: 'rejected', label: 'Rejected' },
+                { value: 'archived', label: '📦 Archived Records' },
+              ]}
+            />
 
-            {/* Sport Filter */}
-            <select
-              value={sportFilter}
-              onChange={(e) => {
-                setSportFilter(e.target.value);
+            <MultiSelectDropdown
+              label="All Sports"
+              selected={sportFilter}
+              onChange={(next) => {
+                setSportFilter(next);
                 setCurrentPage(1);
               }}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="all">All Sports</option>
-              <option value="cricket">Underarm Turf Cricket</option>
-              <option value="football">Turf Football</option>
-              <option value="table-tennis">Table Tennis</option>
-              <option value="carrom">Carrom League</option>
-              <option value="womens-sports">Women's League</option>
-              <option value="kaccha-pakka">Kaccha Pakka Cricket League</option>
-              <option value="spectator">Spectator Pass</option>
-              <option value="90s-nostalgia">90's Nostalgia Games</option>
-            </select>
+              options={[
+                { value: 'cricket', label: 'Underarm Turf Cricket' },
+                { value: 'football', label: 'Turf Football' },
+                { value: 'table-tennis', label: 'Table Tennis' },
+                { value: 'carrom', label: 'Carrom League' },
+                { value: 'womens-sports', label: "Women's League" },
+                { value: 'kaccha-pakka', label: 'Kaccha Pakka Cricket League' },
+                { value: 'spectator', label: 'Spectator Pass' },
+                { value: '90s-nostalgia', label: "90's Nostalgia Games" },
+              ]}
+            />
 
-            {/* Accommodation Filter */}
-            <select
-              value={accFilter}
-              onChange={(e) => {
-                setAccFilter(e.target.value);
+            <MultiSelectDropdown
+              label="All Stays"
+              selected={accFilter}
+              onChange={(next) => {
+                setAccFilter(next);
                 setCurrentPage(1);
               }}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="all">All Stays</option>
-              <option value="Yes">Stay Needed (Ashram)</option>
-              <option value="No">Self-Arranged</option>
-            </select>
+              options={[
+                { value: 'Yes', label: 'Stay Needed (Ashram)' },
+                { value: 'No', label: 'Self-Arranged' },
+              ]}
+            />
 
-            {/* Jersey Size Filter */}
-            <select
-              value={jerseyFilter}
-              onChange={(e) => {
-                setJerseyFilter(e.target.value);
+            <MultiSelectDropdown
+              label="All Jerseys"
+              selected={jerseyFilter}
+              onChange={(next) => {
+                setJerseyFilter(next);
                 setCurrentPage(1);
               }}
-              className="px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value="all">All Jerseys</option>
-              {['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'].map((sz) => (
-                <option key={sz} value={sz}>
-                  Size: {sz}
-                </option>
-              ))}
-            </select>
+              options={['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'].map((sz) => ({
+                value: sz,
+                label: `Size: ${sz}`,
+              }))}
+            />
 
-            {/* Admin Tag Filter */}
-            <select
-              value={tagFilter}
-              onChange={(e) => {
-                setTagFilter(e.target.value);
+            <MultiSelectDropdown
+              label="All Tags"
+              selected={tagFilter}
+              onChange={(next) => {
+                setTagFilter(next);
                 setCurrentPage(1);
               }}
-              className="px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400 max-w-[130px]"
-            >
-              <option value="all">All Tags</option>
-              <option value="untagged">Untagged</option>
-              {getAllKnownTags(registrations).map((tag) => (
-                <option key={tag} value={tag}>
-                  Tag: {tag}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'untagged', label: 'Untagged' },
+                ...getAllKnownTags(registrations).map((tag) => ({
+                  value: tag,
+                  label: `Tag: ${tag}`,
+                })),
+              ]}
+            />
           </div>
 
         </div>
@@ -578,17 +680,17 @@ export function AdminRegistrationsTab({
             <span>
               Showing <strong className="text-slate-900 font-bold">{filtered.length}</strong> matching participants
             </span>
-            {(searchTerm || statusFilter !== 'all' || sportFilter !== 'all' || accFilter !== 'all' || regTypeFilter !== 'all' || jerseyFilter !== 'all' || tagFilter !== 'all') && (
+            {(searchTerm || statusFilter.length > 0 || sportFilter.length > 0 || accFilter.length > 0 || regTypeFilter.length > 0 || jerseyFilter.length > 0 || tagFilter.length > 0) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchTerm('');
-                  setStatusFilter('all');
-                  setSportFilter('all');
-                  setAccFilter('all');
-                  setRegTypeFilter('all');
-                  setJerseyFilter('all');
-                  setTagFilter('all');
+                  setStatusFilter([]);
+                  setSportFilter([]);
+                  setAccFilter([]);
+                  setRegTypeFilter([]);
+                  setJerseyFilter([]);
+                  setTagFilter([]);
                 }}
                 className="text-amber-600 font-bold hover:underline cursor-pointer"
               >
@@ -641,6 +743,7 @@ export function AdminRegistrationsTab({
                 <th className="py-3.5 px-4">Player / ID</th>
                 <th className="py-3.5 px-4">Contact</th>
                 <th className="py-3.5 px-4">Centre & Info</th>
+                <th className="py-3.5 px-4">Age</th>
                 <th className="py-3.5 px-4">Selected Sports</th>
                 <th className="py-3.5 px-4">Jersey Size</th>
                 <th className="py-3.5 px-4">Payment & UTR</th>
@@ -650,13 +753,13 @@ export function AdminRegistrationsTab({
             <tbody className="divide-y divide-slate-100 text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-16 text-slate-400 font-bold">
+                  <td colSpan={8} className="text-center py-16 text-slate-400 font-bold">
                     Loading registrations...
                   </td>
                 </tr>
               ) : paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-16 text-slate-400">
+                  <td colSpan={8} className="text-center py-16 text-slate-400">
                     No registrations match your search criteria.
                   </td>
                 </tr>
@@ -891,6 +994,11 @@ export function AdminRegistrationsTab({
                         <span className="text-[11px] text-slate-400">{gen.gender || 'Male'}</span>
                       </td>
 
+                      {/* 3b. Age */}
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-700 whitespace-nowrap">
+                        {calculateAge(gen.dateOfBirth) ?? '-'}
+                      </td>
+
                       {/* 4. Selected Sports */}
                       <td className="py-3.5 px-4">
                         {isSpectator ? (
@@ -912,7 +1020,9 @@ export function AdminRegistrationsTab({
                                   <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 font-bold text-[10px]">
                                     {gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes'
                                       ? '🏨 Stay (₹3,000)'
-                                      : `☀️ Day Pass (${dayCount > 1 ? `${dayCount} Days • ` : ''}₹${dayCount * 720})`}
+                                      : gen.spectatorOption === 'single-day'
+                                        ? '☀️ Day Pass (₹1,100)'
+                                        : `☀️ Day Pass (${dayCount > 1 ? `${dayCount} Days • ` : ''}₹${dayCount * 720})`}
                                   </span>
                                   {isAll3Days && (gen.nostalgiaSport || gen.nostalgia_sport) && (
                                     <span
@@ -1018,7 +1128,7 @@ export function AdminRegistrationsTab({
                               const isReturningFamily = gen.existingRplFamily === 'Yes';
                               const playerBaseFee = isReturningFamily ? 3600 : 3900;
                               const fallbackFee = isRegSpectator
-                                ? ((gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes') ? 3000 : ((gen.spectatorDates?.length || 1) * 720)) + (hasRegTshirt ? 500 : 0)
+                                ? ((gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes') ? 3000 : gen.spectatorOption === 'single-day' ? 1100 : ((gen.spectatorDates?.length || 1) * 720)) + (hasRegTshirt ? 500 : 0)
                                 : (playerBaseFee + (isRegFootballMulti ? 500 : 0) + (hasRegTshirt ? 500 : 0));
                               return (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 font-mono font-bold text-[10px] border border-amber-200">

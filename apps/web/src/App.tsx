@@ -15,6 +15,7 @@ import { TermsPage } from '@/components/pages/TermsPage';
 import { FAQPage } from '@/components/pages/FAQPage';
 import { RulesPage } from '@/components/pages/RulesPage';
 import { SchedulePage } from '@/components/pages/SchedulePage';
+import { StayPage } from '@/components/pages/StayPage';
 import { SquadsPage } from '@/components/pages/SquadsPage';
 import { AuctionSquadPage } from '@/components/pages/AuctionSquadPage';
 import { FortuneWheelPage } from '@/components/pages/FortuneWheelPage';
@@ -30,7 +31,7 @@ import { LeagueType } from '@/types';
 import { warmUpBackend } from '@/lib/api';
 
 export function App() {
-  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'squad' | 'auction-squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
+  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'stay' | 'squad' | 'auction-squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -112,6 +113,9 @@ export function App() {
         setShowIntro(false);
       } else if (hash === '#/terms' || hash === '#terms') {
         setCurrentPage('terms');
+        setShowIntro(false);
+      } else if (path === '/stay' || hash === '#/stay' || hash === '#stay') {
+        setCurrentPage('stay');
         setShowIntro(false);
       } else if (path === '/faq' || hash === '#/faq' || hash === '#faq') {
         setCurrentPage('faq');
@@ -277,6 +281,19 @@ export function App() {
 
   if (currentPage === 'terms') {
     return <TermsPage onBackToHome={handleBackToHome} />;
+  }
+
+  if (currentPage === 'stay') {
+    return (
+      <>
+        <StayPage onBackToHome={handleBackToHome} />
+        <Footer
+          onRegisterClick={handleRegisterClick}
+          onCheckPassClick={() => setIsCheckStatusOpen(true)}
+          isAdminPreview={isAdminPreview}
+        />
+      </>
+    );
   }
 
   if (currentPage === 'faq') {

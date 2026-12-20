@@ -82,6 +82,7 @@ export function exportMasterRegistrations(registrations: any[]) {
     'Centre',
     'Gender',
     'Date of Birth',
+    'Age',
     'Selected Sports',
     'Pass / Stay Option',
     'Spectator T-Shirt (+₹500)',
@@ -117,7 +118,7 @@ export function exportMasterRegistrations(registrations: any[]) {
     const specDaysCount = specDates.length > 0 ? specDates.length : 1;
     const isSpectatorAll3Days = isSpectator && (gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes' || specDaysCount >= 3);
     const passOption = isSpectator
-      ? (gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes' ? 'With Stay (₹3,000)' : `Day Pass (${specDaysCount} Day${specDaysCount > 1 ? 's' : ''} • ₹${specDaysCount * 720})`)
+      ? (gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes' ? 'With Stay (₹3,000)' : gen.spectatorOption === 'single-day' ? 'Dhamakedar Super Pass (27 Dec • ₹1,100)' : `Day Pass (${specDaysCount} Day${specDaysCount > 1 ? 's' : ''} • ₹${specDaysCount * 720})`)
       : 'Player League Entry';
     const spectatorTshirt = isSpectator
       ? (gen.spectatorTshirt === 'Yes' || gen.extraTshirt === 'Yes' ? `YES (+₹500, Size ${gen.tshirtSize || 'L'})` : 'NO')
@@ -140,6 +141,7 @@ export function exportMasterRegistrations(registrations: any[]) {
       escapeCSV(normalizeCentreName(gen.centre, '')),
       escapeCSV(gen.gender || ''),
       escapeCSV(gen.dateOfBirth || ''),
+      escapeCSV(calculateAge(gen.dateOfBirth) ?? ''),
       escapeCSV(sports || (isSpectator ? 'spectator' : '')),
       escapeCSV(passOption),
       escapeCSV(spectatorTshirt),
@@ -228,7 +230,9 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     'Mobile',
     'Centre',
     'Gender',
-    ...(isCricketSport ? ['Date of Birth', 'Age', 'Player Photo URL'] : []),
+    'Date of Birth',
+    'Age',
+    ...(isCricketSport ? ['Player Photo URL'] : []),
     'Payment Status',
     'Tags',
     'Sport Questions & Details',
@@ -272,7 +276,9 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
     const isSpectatorAll3Days = isSpectator && (gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes' || specDaysCount >= 3);
     const passPkg = gen.spectatorOption === 'with-stay' || gen.accommodationRequired === 'Yes'
       ? 'With Stay (₹3,000)'
-      : `Day Pass (${specDaysCount} Day${specDaysCount > 1 ? 's' : ''} • ₹${specDaysCount * 720})`;
+      : gen.spectatorOption === 'single-day'
+        ? 'Dhamakedar Super Pass (27 Dec • ₹1,100)'
+        : `Day Pass (${specDaysCount} Day${specDaysCount > 1 ? 's' : ''} • ₹${specDaysCount * 720})`;
     const specNostalgia = !isSpectatorAll3Days
       ? 'Not Eligible'
       : (Array.isArray(gen.nostalgiaSport || gen.nostalgia_sport)
@@ -292,13 +298,9 @@ export function exportSportSquadSheet(registrations: any[], sportKey: string, sp
       r.mobile,
       normalizeCentreName(gen.centre, ''),
       gen.gender || '',
-      ...(isCricketSport
-        ? [
-            gen.dateOfBirth || '',
-            calculateAge(gen.dateOfBirth) ?? '-',
-            r.player_photo_url || '',
-          ]
-        : []),
+      gen.dateOfBirth || '',
+      calculateAge(gen.dateOfBirth) ?? '-',
+      ...(isCricketSport ? [r.player_photo_url || ''] : []),
       (r.payment_status || 'pending').toUpperCase(),
       playerTags,
       formattedDetails || 'Standard Entry',
@@ -361,6 +363,7 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
     'Mobile',
     'Centre',
     'Gender',
+    'Age',
     'Payment Status',
     'Selected Games',
     'Lemon and Spoon with Book Balance',
@@ -401,6 +404,7 @@ export function exportNostalgiaGamesSheet(registrations: any[]) {
       escapeCSV(r.mobile),
       escapeCSV(normalizeCentreName(gen.centre, '')),
       escapeCSV(gen.gender || ''),
+      escapeCSV(calculateAge(gen.dateOfBirth) ?? ''),
       escapeCSV((r.payment_status || 'pending').toUpperCase()),
       escapeCSV(selectedGames.join('; ') || 'Open'),
       ...gamesList.map((g) => escapeCSV(selectedLower.includes(g.toLowerCase()) ? 'YES' : 'NO')),
