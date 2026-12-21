@@ -669,6 +669,53 @@ export async function bulkAssignRooms(assignments: { bookingid: string; roomno: 
   return data;
 }
 
+export interface StayAllocationUploadItem {
+  name: string;
+  centre: string;
+  gender: string;
+  roomNo: string;
+  checkin?: string;
+  checkout?: string;
+  status?: string;
+}
+
+export async function fetchStayAllocations(): Promise<StayAllocationUploadItem[]> {
+  const res = await fetch(`${API_BASE_URL}/stay`, { cache: 'no-cache' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch stay allocations');
+  return Array.isArray(data.data) ? data.data : [];
+}
+
+export async function publishStayList(entries: StayAllocationUploadItem[]) {
+  const res = await fetch(`${API_BASE_URL}/admin/stay/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ entries }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to publish /stay list');
+  return data;
+}
+
+export async function updateStayRoom(entry: {
+  name: string;
+  roomNo: string;
+  centre?: string;
+  gender?: string;
+  checkin?: string;
+  checkout?: string;
+  status?: string;
+}) {
+  const res = await fetch(`${API_BASE_URL}/admin/stay/update`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify(entry),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to update stay room');
+  return data;
+}
+
 export async function fetchAdminTransactions(params?: { status?: string; search?: string }) {
   const query = new URLSearchParams();
   if (params?.status) query.set('status', params.status);

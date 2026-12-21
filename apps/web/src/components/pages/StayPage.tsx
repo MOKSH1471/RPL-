@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowUp, ArrowDown, ArrowUpDown, BedDouble, Search, MapPin, Calendar, Users, RefreshCw, Share2, Check, Info, ChevronDown, ChevronUp } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api';
 
 interface StayEntry {
   id: string;
@@ -34,6 +35,7 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
   const [typeFilter, setTypeFilter] = useState<'all' | 'rooms' | 'flats' | 'pending'>('all');
   const [copiedRoom, setCopiedRoom] = useState<string | null>(null);
   const [showCheckinInfo, setShowCheckinInfo] = useState(false);
+  const [expandedRooms, setExpandedRooms] = useState<Record<string, boolean>>({});
   const [sortKey, setSortKey] = useState<'name' | 'centre' | 'gender' | 'checkin' | 'roomNo'>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -68,6 +70,16 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
     try {
       if (!silent) setLoading(true);
       else setIsRefreshing(true);
+      try {
+        const apiRes = await fetch(`${API_BASE_URL}/stay`, { cache: 'no-cache' });
+        const json = await apiRes.json();
+        if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+          setEntries(json.data);
+          return;
+        }
+      } catch (apiErr) {
+        console.warn('Live /api/stay unavailable, falling back to static JSON:', apiErr);
+      }
       const res = await fetch('/stay-allocations.json', { cache: 'no-cache' });
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -133,6 +145,16 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
       return String(a[sortKey] || '').localeCompare(String(b[sortKey] || ''), undefined, { numeric: true, sensitivity: 'base' }) * dir;
     });
   }, [filtered, sortKey, sortDir]);
+
+  const allByRoom = useMemo(() => {
+    const map = new Map<string, StayEntry[]>();
+    for (const e of entries) {
+      const key = e.roomNo && e.roomNo.toUpperCase() !== 'NA' ? formatRoomLabel(e.roomNo) : 'Unassigned';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(e);
+    }
+    return map;
+  }, [entries]);
 
   const groupedRooms = useMemo(() => {
     const map = new Map<string, StayEntry[]>();
@@ -383,7 +405,7 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
                     <span className="font-black text-xs uppercase tracking-wider">
                       {roomKey === 'Unassigned'
                         ? 'Pending Allocation'
-                        : /^flat\b/i.test(roomKey)
+                        : /^(flat|prem\s+kutir|seva\s+kutir|kutir|nirvana|staff)\b/i.test(roomKey)
                           ? roomKey
                           : `Room ${roomKey}`}
                     </span>
@@ -437,6 +459,59 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
                     </li>
                   ))}
                 </ul>
+                {(() => {
+                  if (roomKey === 'Unassigned') return null;
+                  const shownIds = new Set(guests.map((g) => g.id));
+                  const others = (allByRoom.get(roomKey) || []).filter((g) => !shownIds.has(g.id));
+                  if (others.length === 0) return null;
+                  const isExpanded = Boolean(expandedRooms[roomKey]);
+                  return (
+                    <div className="border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedRooms((prev) => ({ ...prev, [roomKey]: !prev[roomKey] }))
+                        }
+                        className="w-full px-4 py-2 bg-slate-50/80 hover:bg-amber-50/70 text-[11px] font-bold text-slate-600 hover:text-amber-800 flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <span>
+                          {isExpanded
+                            ? 'Hide roommates'
+                            : `Show ${others.length} other${others.length > 1 ? 's' : ''} in this room`}
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                      </button>
+                      {isExpanded && (
+                        <ul className="divide-y divide-slate-100 bg-slate-50/40">
+                          {others.map((g) => (
+                            <li key={g.id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-700 truncate">{g.name}</div>
+                                <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                  <MapPin className="w-3 h-3 shrink-0 text-slate-300" />
+                                  <span className="truncate">{g.centre}</span>
+                                </div>
+                              </div>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                  g.gender.toLowerCase() === 'female'
+                                    ? 'bg-pink-50 text-pink-700 border border-pink-200'
+                                    : 'bg-sky-50 text-sky-700 border border-sky-200'
+                                }`}
+                              >
+                                {g.gender === 'Female' ? 'F' : 'M'}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             ))}
           </div>
@@ -446,6 +521,7 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    <th className="py-3 pl-3 pr-1 sm:px-4 w-10 text-center">Sr No.</th>
                     <th className="py-3 px-3 sm:px-4">
                       <button type="button" onClick={() => handleSort('name')} className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors">
                         Guest Name {renderSortIcon('name')}
@@ -474,10 +550,13 @@ export const StayPage: React.FC<StayPageProps> = ({ onBackToHome }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {sortedList.map((e) => {
+                  {sortedList.map((e, idx) => {
                     const hasRoom = e.roomNo && e.roomNo.toUpperCase() !== 'NA';
                     return (
                       <tr key={e.id} className="hover:bg-amber-50/30">
+                        <td className="py-2.5 sm:py-3 pl-3 pr-1 sm:px-4 text-center font-mono text-[11px] font-semibold text-slate-400 align-top sm:align-middle">
+                          {idx + 1}
+                        </td>
                         <td className="py-2.5 sm:py-3 px-3 sm:px-4">
                           <div className="font-bold text-slate-900 break-words">{e.name}</div>
                           <div className="sm:hidden text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">

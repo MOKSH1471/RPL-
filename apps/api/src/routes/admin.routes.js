@@ -990,6 +990,100 @@ router.post('/admin/accommodation/bulk-assign', requireAnyPermission(['accommoda
   }
 });
 
+// 7c. Admin Endpoint: Publish Public /stay Allocations List (standalone table, no roomdb FK)
+router.post('/admin/stay/upload', requireAnyPermission(['accommodation']), async (req, res) => {
+  const { entries } = req.body;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return res.status(400).json({ success: false, error: 'No stay entries provided.' });
+  }
+
+  let conn;
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS ${RPL_DB}.rpl_stay_allocations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        centre VARCHAR(120) DEFAULT '',
+        gender VARCHAR(32) DEFAULT '',
+        room_no VARCHAR(100) DEFAULT 'NA',
+        checkin VARCHAR(32) DEFAULT '2026-12-25',
+        checkout VARCHAR(32) DEFAULT '2026-12-27',
+        status VARCHAR(64) DEFAULT 'confirmed',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+    await conn.query(`DELETE FROM ${RPL_DB}.rpl_stay_allocations`);
+
+    const values = entries
+      .map((e) => [
+        String(e?.name || '').trim(),
+        String(e?.centre || '').trim(),
+        String(e?.gender || '').trim(),
+        String(e?.roomNo || 'NA').trim() || 'NA',
+        String(e?.checkin || '2026-12-25').trim() || '2026-12-25',
+        String(e?.checkout || '2026-12-27').trim() || '2026-12-27',
+        String(e?.status || 'confirmed').trim() || 'confirmed',
+      ])
+      .filter((row) => row[0].length > 0);
+
+    if (values.length > 0) {
+      await conn.query(
+        `INSERT INTO ${RPL_DB}.rpl_stay_allocations (name, centre, gender, room_no, checkin, checkout, status) VALUES ?`,
+        [values]
+      );
+    }
+
+    await conn.commit();
+    res.json({ success: true, count: values.length, message: `Published ${values.length} stay record(s) to /stay.` });
+  } catch (error) {
+    if (conn) await conn.rollback();
+    console.error('Error publishing stay list:', error);
+    res.status(500).json({ success: false, error: 'Failed to publish stay allocations.' });
+  } finally {
+    if (conn) conn.release();
+  }
+});
+
+// 7d. Admin Endpoint: Update or insert a single room in rpl_stay_allocations (no roomdb FK)
+router.put('/admin/stay/update', requireAnyPermission(['accommodation']), async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const roomNo = String(req.body?.roomNo || 'NA').trim() || 'NA';
+  const centre = String(req.body?.centre || '').trim();
+  const gender = String(req.body?.gender || '').trim();
+  const checkin = String(req.body?.checkin || '2026-12-25').trim() || '2026-12-25';
+  const checkout = String(req.body?.checkout || '2026-12-27').trim() || '2026-12-27';
+  const status = roomNo.toUpperCase() === 'NA' ? 'pending allocation' : String(req.body?.status || 'confirmed').trim();
+
+  if (!name) {
+    return res.status(400).json({ success: false, error: 'Guest name is required.' });
+  }
+
+  try {
+    const [existing] = await db.query(
+      `SELECT id FROM ${RPL_DB}.rpl_stay_allocations WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1`,
+      [name]
+    );
+    if (existing.length > 0) {
+      await db.query(
+        `UPDATE ${RPL_DB}.rpl_stay_allocations SET room_no = ?, status = ? WHERE id = ?`,
+        [roomNo, status, existing[0].id]
+      );
+    } else {
+      await db.query(
+        `INSERT INTO ${RPL_DB}.rpl_stay_allocations (name, centre, gender, room_no, checkin, checkout, status) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [name, centre, gender, roomNo, checkin, checkout, status]
+      );
+    }
+    res.json({ success: true, message: `Updated ${name} → ${roomNo}` });
+  } catch (error) {
+    console.error('Error updating stay room:', error);
+    res.status(500).json({ success: false, error: 'Failed to update stay room.' });
+  }
+});
+
 // 8. Admin Endpoint: Razorpay Transactions & Payment Reconciliation
 router.get('/admin/transactions', requireAnyPermission(['transactions']), async (req, res) => {
   try {

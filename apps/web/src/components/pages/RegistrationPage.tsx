@@ -714,13 +714,6 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       .then((d) => {
         const status = d?.res_status ? String(d.res_status).trim().toUpperCase() : null;
         setCardResStatus(status);
-        if (isSpectator && status !== 'PR') {
-          setValue('spectatorOption', 'single-day', { shouldValidate: true });
-          setValue('accommodationRequired', 'No', { shouldValidate: true });
-          setValue('checkInDate', '2026-12-27', { shouldValidate: true });
-          setValue('checkOutDate', '2026-12-27', { shouldValidate: true });
-          setSpectatorDates(['2026-12-27']);
-        }
       })
       .catch(() => setCardResStatus(null));
   }, [isSpectator, currentMobileVal, setValue]);
@@ -2100,7 +2093,10 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
         }
       }
     } catch (apiErr: any) {
-      console.warn('[RPL Frontend Notice] Direct save notice, local registration recorded:', apiErr);
+      console.error('[RPL Frontend Error] Registration save failed:', apiErr);
+      setIsSubmitting(false);
+      alert(apiErr?.message || 'Failed to submit registration. Please try again.');
+      return;
     }
 
     if (isWaitlistSubmission) {
@@ -2210,9 +2206,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
 
                 <button
                   type="button"
-                  disabled={(isExistingPlayerRegistration && existingRegistrationType === 'player') || (cardResStatus !== null && cardResStatus !== 'PR')}
+                  disabled={isExistingPlayerRegistration && existingRegistrationType === 'player'}
                   onClick={() => {
-                    if ((isExistingPlayerRegistration && existingRegistrationType === 'player') || (cardResStatus !== null && cardResStatus !== 'PR')) return;
+                    if (isExistingPlayerRegistration && existingRegistrationType === 'player') return;
                     setValue('registrationType', 'spectator', { shouldValidate: true });
                     setValue('selectedSports', ['spectator'], { shouldValidate: true });
                     setSelectedSports(['spectator']);
@@ -2226,11 +2222,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   title={
                     isExistingPlayerRegistration && existingRegistrationType === 'player'
                       ? 'You have registered as a Player and cannot switch to Spectator registration while modifying your entry.'
-                      : cardResStatus !== null && cardResStatus !== 'PR'
-                        ? 'Research Centre Residents Only (PR Card Holders)'
-                        : undefined
+                      : undefined
                   }
-                  className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs md:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all text-center leading-tight ${(isExistingPlayerRegistration && existingRegistrationType === 'player') || (cardResStatus !== null && cardResStatus !== 'PR')
+                  className={`py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs md:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all text-center leading-tight ${isExistingPlayerRegistration && existingRegistrationType === 'player'
                     ? 'opacity-40 cursor-not-allowed text-slate-400'
                     : isSpectator && currentSpectatorOption !== 'single-day'
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25 cursor-pointer'
@@ -2241,7 +2235,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                   <span className="flex flex-col items-center leading-tight">
                     <span>90’s Nostalgia Pass</span>
                     <span className={`text-[9px] sm:text-[10px] font-semibold ${isSpectator && currentSpectatorOption !== 'single-day' ? 'text-white/90' : 'text-slate-500'}`}>
-                      (For Research Centre Residents Only • Dec 25–27)
+                      (Dec 25–27)
                     </span>
                   </span>
                 </button>

@@ -31,62 +31,38 @@ router.get('/registration/card-status', async (req, res) => {
 // Public Endpoint: Read-only Stay / Room Allocation list (no sensitive contact fields)
 router.get('/stay', async (req, res) => {
   try {
-    const [regs] = await db.query(`
-      SELECT r.id, r.full_name, r.mobile, r.payment_status, r.check_in_date, r.check_out_date, r.general_details, r.is_archived
-      FROM ${RPL_DB}.rpl_registrations r
-      ORDER BY r.submitted_at DESC
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS ${RPL_DB}.rpl_stay_allocations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        centre VARCHAR(120) DEFAULT '',
+        gender VARCHAR(32) DEFAULT '',
+        room_no VARCHAR(100) DEFAULT 'NA',
+        checkin VARCHAR(32) DEFAULT '2026-12-25',
+        checkout VARCHAR(32) DEFAULT '2026-12-27',
+        status VARCHAR(64) DEFAULT 'confirmed',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
     `);
-
-    const [bookings] = await db.query(`
-      SELECT cardno, roomno, checkin, checkout, status
-      FROM ${AASHRAY_DB}.room_booking
-      WHERE checkin >= '2026-12-24'
-        AND checkin <= '2026-12-28'
-        AND LOWER(COALESCE(status, '')) NOT IN ('admin cancelled', 'cancelled', 'checkedout')
-      ORDER BY createdAt DESC
+    const [rows] = await db.query(`
+      SELECT id, name, centre, gender, room_no, checkin, checkout, status
+      FROM ${RPL_DB}.rpl_stay_allocations
+      ORDER BY name ASC
     `);
-
-    const seenMobiles = new Set();
-    const list = [];
-    for (const r of regs) {
-      const rawDigits = (r.mobile || '').replace(/\D/g, '');
-      const key = rawDigits.length > 10 ? rawDigits.slice(-10) : rawDigits;
-      const lookupKey = key || r.id;
-      if (seenMobiles.has(lookupKey)) continue;
-      seenMobiles.add(lookupKey);
-
-      let gen = {};
-      try {
-        gen = typeof r.general_details === 'string' ? JSON.parse(r.general_details || '{}') : (r.general_details || {});
-      } catch (e) {
-        gen = {};
-      }
-      const pStatus = String(r.payment_status || 'pending').toLowerCase();
-      if (r.is_archived || gen.isArchived || pStatus === 'waitlist') continue;
-      if ((gen.accommodationRequired || 'No') !== 'Yes') continue;
-
-      const userCardNo = gen.cardNo || null;
-      const fallbackCardNo = `RPL_${rawDigits}`;
-      const match = bookings.find(
-        (b) => (userCardNo && b.cardno === userCardNo) || b.cardno === fallbackCardNo
-      );
-
-      list.push({
-        id: r.id,
-        name: r.full_name || 'Participant',
-        centre: gen.centre || 'Unspecified',
-        gender: gen.gender || 'Male',
-        roomNo: match?.roomno || 'NA',
-        checkin: match?.checkin || r.check_in_date || '2026-12-25',
-        checkout: match?.checkout || r.check_out_date || '2026-12-27',
-        status: match?.status || 'pending',
-      });
-    }
-
-    res.json({ success: true, data: list });
+    const data = rows.map((r) => ({
+      id: `stay-${r.id}`,
+      name: r.name || '',
+      centre: r.centre || '',
+      gender: r.gender || '',
+      roomNo: r.room_no || 'NA',
+      checkin: r.checkin || '2026-12-25',
+      checkout: r.checkout || '2026-12-27',
+      status: r.status || 'confirmed',
+    }));
+    res.json({ success: true, data });
   } catch (error) {
-    logger.error('[PUBLIC STAY ERROR]:', error);
-    res.status(500).json({ success: false, error: 'Failed to load stay details.' });
+    console.error('Error fetching public stay list:', error);
+    res.status(500).json({ success: false, error: 'Failed to load stay allocations.' });
   }
 });
 
@@ -269,7 +245,7 @@ router.post('/register', async (req, res) => {
 
     try {
       const [existingRegs] = await connection.query(
-        `SELECT id, full_name, email, mobile, payment_status, player_photo_url, payment_utr, payment_receipt_url, general_details, sport_answers FROM ${RPL_DB}.rpl_registrations WHERE id = ? OR mobile = ? OR mobile LIKE ? ORDER BY submitted_at DESC LIMIT 1`,
+        `SELECT id, full_name, email, mobile, payment_status, player_photo_url, payment_utr, payment_receipt_url, general_details, sport_answers FROM ${RPL_DB}.rpl_registrations WHERE COALESCE(is_archived, 0) = 0 AND (id = ? OR mobile = ? OR mobile LIKE ?) ORDER BY submitted_at DESC LIMIT 1`,
         [req.body.registration_id || '', cleanMobile, `%${mobile10}`]
       );
 
