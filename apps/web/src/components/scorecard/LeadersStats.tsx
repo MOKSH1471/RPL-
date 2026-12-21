@@ -1,7 +1,7 @@
 import React from 'react';
 import { CricketMatch } from '@/types';
 import { extractTournamentLeaders } from '@/lib/cricketData';
-import { Flame, Target, Trophy, Zap, Award } from 'lucide-react';
+import { Flame, Target, Trophy, Zap, Award, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface LeadersStatsProps {
   matches: CricketMatch[];
@@ -13,6 +13,8 @@ const shortPlayerName = (n: string) => {
 };
 
 export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
+  const [subTab, setSubTab] = React.useState<'batting' | 'bowling' | 'fielding'>('batting');
+  const [mvpExpanded, setMvpExpanded] = React.useState(false);
   const { topBatsmen, topBowlers } = extractTournamentLeaders(matches);
 
   const extra = React.useMemo(() => {
@@ -20,17 +22,39 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
     let totalWickets = 0;
     let totalSixes = 0;
     let totalFours = 0;
+    let totalBowlBalls = 0;
+    let totalBowlRuns = 0;
+    let totalMaidens = 0;
+    let totalFieldDismissals = 0;
     let highestTeam = null as { team: string; score: string; runs: number } | null;
 
     const sixesMap = new Map<string, { name: string; team: string; val: number }>();
     const foursMap = new Map<string, { name: string; team: string; val: number }>();
     const srMap = new Map<string, { name: string; team: string; runs: number; balls: number }>();
     const ecoMap = new Map<string, { name: string; team: string; runs: number; balls: number }>();
+    const dotMap = new Map<string, { name: string; team: string; val: number }>();
     const fieldMap = new Map<string, { name: string; team: string; val: number }>();
+    let totalCatches = 0;
+    let totalRunOuts = 0;
+    let totalStumpings = 0;
+    const mvpMap = new Map<string, { name: string; team: string; pts: number; matches: number }>();
     let bestInnings = null as { name: string; team: string; runs: number; balls: number; notOut: boolean } | null;
     let bestBowling = null as { name: string; team: string; wickets: number; runs: number } | null;
 
     matches.forEach((m) => {
+      const seenInMatch = new Set<string>();
+      const addMvpPts = (playerName: string, team: string, pts: number) => {
+        if (!playerName || pts === 0) return;
+        const mKey = `${playerName.trim().toLowerCase()}__${team}`;
+        const prev = mvpMap.get(mKey) || { name: playerName, team, pts: 0, matches: 0 };
+        prev.pts += pts;
+        if (!seenInMatch.has(mKey)) {
+          prev.matches += 1;
+          seenInMatch.add(mKey);
+        }
+        mvpMap.set(mKey, prev);
+      };
+
       [m.innings1, m.innings2].filter(Boolean).forEach((inn) => {
         if (!inn) return;
         const batTeam = inn.battingTeamId === m.teamA.id ? m.teamA.name : m.teamB.name;
@@ -48,6 +72,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
 
         (inn.batsmen || []).forEach((b: any) => {
           const bName = b.name || b.playerName || 'Batter';
+          addMvpPts(bName, batTeam, (b.runs || 0) + (b.fours || 0) + (b.sixes || 0) * 2);
           totalSixes += b.sixes || 0;
           totalFours += b.fours || 0;
           const key = `${bName}__${batTeam}`;
@@ -96,10 +121,15 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
 
         (inn.bowlers || []).forEach((bw: any) => {
           const bwName = bw.name || bw.playerName || 'Bowler';
-          const balls = bw.legalBallsBowled ?? (bw.overs ? Math.floor(bw.overs) * 6 + Math.round((bw.overs % 1) * 10) : 0);
+          const runsConceded = bw.runsConceded ?? bw.runs ?? 0;
+          const balls = bw.legalBallsBowled ?? bw.legalBalls ?? (bw.overs ? Math.floor(bw.overs) * 6 + Math.round((bw.overs % 1) * 10) : 0);
+          totalMaidens += bw.maidens || 0;
+          totalBowlRuns += runsConceded;
+          totalBowlBalls += balls;
+          addMvpPts(bwName, bowlTeam, (bw.wickets || 0) * 20 + (bw.maidens || 0) * 10);
           const key = `${bwName}__${bowlTeam}`;
           const prevEco = ecoMap.get(key) || { name: bwName, team: bowlTeam, runs: 0, balls: 0 };
-          prevEco.runs += bw.runsConceded || 0;
+          prevEco.runs += runsConceded;
           prevEco.balls += balls;
           ecoMap.set(key, prevEco);
 
@@ -107,18 +137,44 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
             balls > 0 &&
             (!bestBowling ||
               (bw.wickets || 0) > bestBowling.wickets ||
-              ((bw.wickets || 0) === bestBowling.wickets && (bw.runsConceded || 0) < bestBowling.runs))
+              ((bw.wickets || 0) === bestBowling.wickets && runsConceded < bestBowling.runs))
           ) {
             bestBowling = {
               name: bwName,
               team: bowlTeam,
               wickets: bw.wickets || 0,
-              runs: bw.runsConceded || 0,
+              runs: runsConceded,
             };
+          }
+        });
+        (inn.balls || []).forEach((ball: any) => {
+          const isLegal = !ball.isWide && !ball.isNoBall && ball.extraType !== 'wide' && ball.extraType !== 'noball';
+          const isDot = isLegal && (ball.runsOffBat ?? ball.runs ?? 0) === 0 && !ball.isWicket;
+          if (isDot && ball.bowlerName) {
+            const dName = String(ball.bowlerName).trim();
+            const dKey = `${dName}__${bowlTeam}`;
+            const prevD = dotMap.get(dKey) || { name: dName, team: bowlTeam, val: 0 };
+            prevD.val += 1;
+            dotMap.set(dKey, prevD);
+          }
+          if (ball.isWicket) {
+            const wt = String(ball.wicketType || ball.dismissalType || '').toLowerCase();
+            if (wt.includes('catch') || wt.includes('caught')) totalCatches += 1;
+            else if (wt.includes('run')) totalRunOuts += 1;
+            else if (wt.includes('stump')) totalStumpings += 1;
+            if (ball.fielderName) {
+              totalFieldDismissals += 1;
+              addMvpPts(String(ball.fielderName).trim(), bowlTeam, 10);
+            }
           }
         });
       });
     });
+
+    const topMvps = Array.from(mvpMap.values()).sort((a, b) => b.pts - a.pts).slice(0, 5);
+    const tournamentMvp = topMvps[0] || null;
+    const topDots = Array.from(dotMap.values()).sort((a, b) => b.val - a.val).slice(0, 5);
+    const boundaryPct = totalRuns > 0 ? ((totalFours * 4 + totalSixes * 6) / totalRuns) * 100 : 0;
 
     const topSixes = Array.from(sixesMap.values()).sort((a, b) => b.val - a.val).slice(0, 5);
     const topFours = Array.from(foursMap.values()).sort((a, b) => b.val - a.val).slice(0, 5);
@@ -139,14 +195,25 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
       totalWickets,
       totalSixes,
       totalFours,
+      totalBowlBalls,
+      totalBowlRuns,
+      totalMaidens,
+      totalFieldDismissals,
+      totalCatches,
+      totalRunOuts,
+      totalStumpings,
+      boundaryPct,
       highestTeam,
       topSixes,
       topFours,
       topSr,
       topEco,
+      topDots,
       topFielders,
       bestInnings,
       bestBowling,
+      tournamentMvp,
+      topMvps,
     };
   }, [matches]);
 
@@ -166,56 +233,69 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
 
   return (
     <div className="space-y-6">
-      {/* ── Tournament Totals Strip ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {[
-          { label: 'Total Runs', value: extra.totalRuns.toLocaleString('en-IN') },
-          { label: 'Total Wickets', value: extra.totalWickets.toLocaleString('en-IN') },
-          { label: 'Total Sixes', value: extra.totalSixes.toLocaleString('en-IN') },
-          { label: 'Total Fours', value: extra.totalFours.toLocaleString('en-IN') },
-          {
-            label: 'Highest Team',
-            value: extra.highestTeam ? `${extra.highestTeam.score} (${extra.highestTeam.team})` : '—',
-          },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs text-center"
-          >
-            <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              {item.label}
-            </div>
-            <div className="text-base sm:text-lg font-mono font-black text-slate-900 mt-0.5">
-              {item.value}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* ── Highlights: Highest Score & Best Bowling ── */}
-      {(extra.bestInnings || extra.bestBowling) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {extra.bestInnings && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
-                  <Trophy className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                    Highest Individual Score
+      {/* ── Highlights: Tournament MVP (expandable Top 5) & Best Bowling ── */}
+      {(extra.tournamentMvp || extra.bestBowling) && (() => {
+        const highlightCount =
+          (extra.tournamentMvp ? 1 : 0) +
+          (extra.bestBowling ? 1 : 0);
+        const gridCols =
+          highlightCount >= 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1';
+        return (
+        <div className={`grid ${gridCols} gap-4`}>
+          {extra.tournamentMvp && (
+            <div className="bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-300 p-4 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center border border-amber-400 shrink-0">
+                    <Trophy className="w-4 h-4" />
                   </div>
-                  <div className="font-bold text-sm text-slate-900">
-                    {shortPlayerName(extra.bestInnings.name)}{' '}
-                    <span className="text-[11px] font-mono text-slate-400">({extra.bestInnings.team})</span>
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-amber-700">
+                      Tournament MVP
+                    </div>
+                    <div className="font-bold text-sm text-slate-900">
+                      {shortPlayerName(extra.tournamentMvp.name)}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      {extra.tournamentMvp.team}
+                    </div>
                   </div>
                 </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="font-mono font-black text-base text-amber-700 whitespace-nowrap">
+                    {extra.tournamentMvp.pts}{' '}
+                    <span className="text-[11px] font-bold text-slate-500">
+                      pts · {extra.tournamentMvp.matches}m
+                    </span>
+                  </div>
+                  {extra.topMvps.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setMvpExpanded((v) => !v)}
+                      className="p-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 cursor-pointer transition-colors"
+                      title={mvpExpanded ? 'Hide top 5' : 'Show top 5'}
+                    >
+                      {mvpExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="font-mono font-black text-lg text-amber-700">
-                {extra.bestInnings.runs}
-                {extra.bestInnings.notOut ? '*' : ''}{' '}
-                <span className="text-xs text-slate-400">({extra.bestInnings.balls})</span>
-              </div>
+              {mvpExpanded && extra.topMvps.length > 1 && (
+                <div className="pt-2 border-t border-amber-200/70 space-y-1.5">
+                  {extra.topMvps.slice(1).map((p, i) => (
+                    <div key={`${p.name}-${i}`} className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 font-mono font-black text-amber-700">#{i + 2}</span>
+                        <span className="font-bold text-slate-800">{shortPlayerName(p.name)}</span>
+                        <span className="text-[10px] font-mono text-slate-400">({p.team})</span>
+                      </div>
+                      <span className="font-mono font-black text-slate-900">
+                        {p.pts} <span className="text-[10px] font-normal text-slate-400">pts</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -241,170 +321,282 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
             </div>
           )}
         </div>
+        );
+      })()}
+
+      {/* ── Stats Sub-Tabs: Batting / Bowling / Fielding ── */}
+      <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-2xl bg-white border border-slate-200 shadow-2xs w-fit mx-auto">
+        {([
+          { id: 'batting', label: 'Batting' },
+          { id: 'bowling', label: 'Bowling' },
+          { id: 'fielding', label: 'Fielding' },
+        ] as const).map((t) => {
+          const active = subTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              className={`px-4 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                active
+                  ? 'bg-slate-900 text-amber-400 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {subTab === 'batting' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {[
+              { label: 'Total Runs', value: extra.totalRuns.toLocaleString('en-IN') },
+              { label: 'Total Sixes', value: extra.totalSixes.toLocaleString('en-IN') },
+              { label: 'Total Fours', value: extra.totalFours.toLocaleString('en-IN') },
+              { label: 'Boundary %', value: `${extra.boundaryPct.toFixed(1)}%` },
+              {
+                label: 'Highest Team',
+                value: extra.highestTeam ? `${extra.highestTeam.score} (${extra.highestTeam.team})` : '—',
+              },
+            ].map((item) => (
+              <div key={item.label} className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs text-center">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">{item.label}</div>
+                <div className="text-base sm:text-lg font-mono font-black text-slate-900 mt-0.5">{item.value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center border border-orange-200">
+                    <Flame className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Top Run Scorers</h3>
+                    <p className="text-[11px] text-slate-500">Tournament Leaderboard</p>
+                  </div>
+                </div>
+                <span className="text-xs font-mono font-bold text-orange-600">Runs</span>
+              </div>
+              {topBatsmen.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">No runs scored yet</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {topBatsmen.map((player) => (
+                    <div key={player.rank} className="py-2.5 flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <span className={`w-5 text-center font-mono font-black text-xs ${player.rank === 1 ? 'text-amber-500' : 'text-slate-400'}`}>#{player.rank}</span>
+                        <div>
+                          <div className="font-bold text-slate-900 text-sm flex items-center space-x-1.5">
+                            <span>{shortPlayerName(player.playerName)}</span>
+                            <span className="text-[10px] text-slate-400 font-mono">({player.teamShort})</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">{player.secondaryStat}</div>
+                        </div>
+                      </div>
+                      <div className="font-mono font-black text-base text-slate-900">{player.statValue}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {[
+              { title: 'Most Sixes (6s)', unit: '6s', rows: extra.topSixes.map((p) => ({ name: p.name, team: p.team, val: String(p.val) })), empty: 'No sixes hit yet' },
+              { title: 'Most Fours (4s)', unit: '4s', rows: extra.topFours.map((p) => ({ name: p.name, team: p.team, val: String(p.val) })), empty: 'No fours hit yet' },
+              { title: 'Best Strike Rate (min 10b)', unit: 'SR', rows: extra.topSr.map((p) => ({ name: p.name, team: p.team, val: p.sr.toFixed(1) })), empty: 'Need 10+ balls faced' },
+            ].map((board) => (
+              <div key={board.title} className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-7 h-7 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
+                      <Zap className="w-3.5 h-3.5" />
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900">{board.title}</h3>
+                  </div>
+                  <span className="text-[11px] font-mono font-bold text-amber-700">{board.unit}</span>
+                </div>
+                {board.rows.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-slate-400">{board.empty}</div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {board.rows.map((r, i) => (
+                      <div key={`${shortPlayerName(r.name)}-${i}`} className="py-2 flex items-center justify-between">
+                        <div className="flex items-center space-x-2.5">
+                          <span className={`w-5 text-center font-mono font-black text-xs ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`}>#{i + 1}</span>
+                          <span className="font-bold text-slate-900 text-xs sm:text-sm">{shortPlayerName(r.name)}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">({r.team})</span>
+                        </div>
+                        <span className="font-mono font-black text-sm text-slate-900">{r.val}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-      {/* ── Orange Cap (Leading Run Scorers) ── */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center border border-orange-200">
-              <Flame className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Top Run Scorers</h3>
-              <p className="text-[11px] text-slate-500">Tournament Leaderboard</p>
-            </div>
-          </div>
-          <span className="text-xs font-mono font-bold text-orange-600">Runs</span>
-        </div>
-
-        {topBatsmen.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-400">No runs scored yet</div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {topBatsmen.map((player) => (
-              <div key={player.rank} className="py-2.5 flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <span
-                    className={`w-5 text-center font-mono font-black text-xs ${
-                      player.rank === 1 ? 'text-amber-500' : 'text-slate-400'
-                    }`}
-                  >
-                    #{player.rank}
-                  </span>
-                  <div>
-                    <div className="font-bold text-slate-900 text-sm flex items-center space-x-1.5">
-                      <span>{shortPlayerName(player.playerName)}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">({player.teamShort})</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">{player.secondaryStat}</div>
-                  </div>
-                </div>
-                <div className="font-mono font-black text-base text-slate-900">
-                  {player.statValue}
-                </div>
+      {subTab === 'bowling' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: 'Total Wickets', value: extra.totalWickets.toLocaleString('en-IN') },
+              { label: 'Total Overs', value: `${Math.floor(extra.totalBowlBalls / 6)}.${extra.totalBowlBalls % 6}` },
+              { label: 'Runs Conceded', value: extra.totalBowlRuns.toLocaleString('en-IN') },
+              { label: 'Total Maidens', value: extra.totalMaidens.toLocaleString('en-IN') },
+            ].map((item) => (
+              <div key={item.label} className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs text-center">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">{item.label}</div>
+                <div className="text-base sm:text-lg font-mono font-black text-slate-900 mt-0.5">{item.value}</div>
               </div>
             ))}
           </div>
-        )}
-      </div>
-
-      {/* ── Purple Cap (Leading Wicket Takers) ── */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center border border-purple-200">
-              <Target className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Top Wicket Takers</h3>
-              <p className="text-[11px] text-slate-500">Tournament Leaderboard</p>
-            </div>
-          </div>
-          <span className="text-xs font-mono font-bold text-purple-600">Wkts</span>
-        </div>
-
-        {topBowlers.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-400">No wickets taken yet</div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {topBowlers.map((player) => (
-              <div key={player.rank} className="py-2.5 flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <span
-                    className={`w-5 text-center font-mono font-black text-xs ${
-                      player.rank === 1 ? 'text-purple-600' : 'text-slate-400'
-                    }`}
-                  >
-                    #{player.rank}
-                  </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center border border-purple-200">
+                    <Target className="w-4 h-4" />
+                  </div>
                   <div>
-                    <div className="font-bold text-slate-900 text-sm flex items-center space-x-1.5">
-                      <span>{shortPlayerName(player.playerName)}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">({player.teamShort})</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">{player.secondaryStat}</div>
+                    <h3 className="text-base font-bold text-slate-900">Top Wicket Takers</h3>
+                    <p className="text-[11px] text-slate-500">Tournament Leaderboard</p>
                   </div>
                 </div>
-                <div className="font-mono font-black text-base text-purple-600">
-                  {player.statValue}
+                <span className="text-xs font-mono font-bold text-purple-600">Wkts</span>
+              </div>
+              {topBowlers.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">No wickets taken yet</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {topBowlers.map((player) => (
+                    <div key={player.rank} className="py-2.5 flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <span className={`w-5 text-center font-mono font-black text-xs ${player.rank === 1 ? 'text-purple-600' : 'text-slate-400'}`}>#{player.rank}</span>
+                        <div>
+                          <div className="font-bold text-slate-900 text-sm flex items-center space-x-1.5">
+                            <span>{shortPlayerName(player.playerName)}</span>
+                            <span className="text-[10px] text-slate-400 font-mono">({player.teamShort})</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">{player.secondaryStat}</div>
+                        </div>
+                      </div>
+                      <div className="font-mono font-black text-base text-purple-600">{player.statValue}</div>
+                    </div>
+                  ))}
                 </div>
+              )}
+            </div>
+
+            <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div className="flex items-center space-x-2">
+                  <div className="w-7 h-7 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
+                    <Zap className="w-3.5 h-3.5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">Best Economy (min 1 ov)</h3>
+                </div>
+                <span className="text-[11px] font-mono font-bold text-amber-700">Eco</span>
+              </div>
+              {extra.topEco.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-400">Need 1+ over bowled</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {extra.topEco.map((p, i) => (
+                    <div key={`${shortPlayerName(p.name)}-${i}`} className="py-2 flex items-center justify-between">
+                      <div className="flex items-center space-x-2.5">
+                        <span className={`w-5 text-center font-mono font-black text-xs ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`}>#{i + 1}</span>
+                        <span className="font-bold text-slate-900 text-xs sm:text-sm">{shortPlayerName(p.name)}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">({p.team})</span>
+                      </div>
+                      <span className="font-mono font-black text-sm text-slate-900">{p.eco.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div className="flex items-center space-x-2">
+                  <div className="w-7 h-7 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
+                    <Zap className="w-3.5 h-3.5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">Most Dot Balls</h3>
+                </div>
+                <span className="text-[11px] font-mono font-bold text-amber-700">Dots</span>
+              </div>
+              {extra.topDots.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-400">No dot balls recorded yet</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {extra.topDots.map((p, i) => (
+                    <div key={`${shortPlayerName(p.name)}-${i}`} className="py-2 flex items-center justify-between">
+                      <div className="flex items-center space-x-2.5">
+                        <span className={`w-5 text-center font-mono font-black text-xs ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`}>#{i + 1}</span>
+                        <span className="font-bold text-slate-900 text-xs sm:text-sm">{shortPlayerName(p.name)}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">({p.team})</span>
+                      </div>
+                      <span className="font-mono font-black text-sm text-slate-900">{p.val}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'fielding' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: 'Total Dismissals', value: extra.totalFieldDismissals.toLocaleString('en-IN') },
+              { label: 'Catches', value: String(extra.totalCatches) },
+              { label: 'Run Outs', value: String(extra.totalRunOuts) },
+              { label: 'Stumpings', value: String(extra.totalStumpings) },
+            ].map((item) => (
+              <div key={item.label} className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs text-center">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">{item.label}</div>
+                <div className="text-base sm:text-lg font-mono font-black text-slate-900 mt-0.5">{item.value}</div>
               </div>
             ))}
           </div>
-        )}
-      </div>
-    </div>
-
-      {/* ── Boundary & Efficiency Leaderboards ── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-        {[
-          {
-            title: 'Most Sixes (6s)',
-            unit: '6s',
-            rows: extra.topSixes.map((p) => ({ name: p.name, team: p.team, val: String(p.val) })),
-            empty: 'No sixes hit yet',
-          },
-          {
-            title: 'Most Fours (4s)',
-            unit: '4s',
-            rows: extra.topFours.map((p) => ({ name: p.name, team: p.team, val: String(p.val) })),
-            empty: 'No fours hit yet',
-          },
-          {
-            title: 'Best Strike Rate (min 10b)',
-            unit: 'SR',
-            rows: extra.topSr.map((p) => ({ name: p.name, team: p.team, val: p.sr.toFixed(1) })),
-            empty: 'Need 10+ balls faced',
-          },
-          {
-            title: 'Best Economy (min 1 ov)',
-            unit: 'Eco',
-            rows: extra.topEco.map((p) => ({ name: p.name, team: p.team, val: p.eco.toFixed(2) })),
-            empty: 'Need 1+ over bowled',
-          },
-          {
-            title: 'Most Catches & Dismissals',
-            unit: 'Dis',
-            rows: extra.topFielders.map((p) => ({ name: p.name, team: p.team, val: String(p.val) })),
-            empty: 'No fielding dismissals yet',
-          },
-        ].map((board) => (
-          <div
-            key={board.title}
-            className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3"
-          >
+          <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
               <div className="flex items-center space-x-2">
                 <div className="w-7 h-7 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
-                  <Zap className="w-3.5 h-3.5" />
+                  <Award className="w-3.5 h-3.5" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-900">{board.title}</h3>
+                <h3 className="text-sm font-bold text-slate-900">Most Catches &amp; Dismissals</h3>
               </div>
-              <span className="text-[11px] font-mono font-bold text-amber-700">{board.unit}</span>
+              <span className="text-[11px] font-mono font-bold text-amber-700">Dis</span>
             </div>
-            {board.rows.length === 0 ? (
-              <div className="py-4 text-center text-xs text-slate-400">{board.empty}</div>
+            {extra.topFielders.length === 0 ? (
+              <div className="py-4 text-center text-xs text-slate-400">No fielding dismissals yet</div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {board.rows.map((r, i) => (
-                  <div key={`${shortPlayerName(r.name)}-${i}`} className="py-2 flex items-center justify-between">
+                {extra.topFielders.map((p, i) => (
+                  <div key={`${shortPlayerName(p.name)}-${i}`} className="py-2 flex items-center justify-between">
                     <div className="flex items-center space-x-2.5">
-                      <span className={`w-5 text-center font-mono font-black text-xs ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`}>
-                        #{i + 1}
-                      </span>
-                      <span className="font-bold text-slate-900 text-xs sm:text-sm">{shortPlayerName(r.name)}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">({r.team})</span>
+                      <span className={`w-5 text-center font-mono font-black text-xs ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`}>#{i + 1}</span>
+                      <span className="font-bold text-slate-900 text-xs sm:text-sm">{shortPlayerName(p.name)}</span>
+                      <span className="text-[10px] text-slate-400 font-mono">({p.team})</span>
                     </div>
-                    <span className="font-mono font-black text-sm text-slate-900">{r.val}</span>
+                    <span className="font-mono font-black text-sm text-slate-900">{p.val}</span>
                   </div>
                 ))}
               </div>
             )}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -9,7 +9,12 @@ import {
 } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
 import { fetchAuctionSpotlight } from '@/lib/api';
-import { DEFAULT_SEASON9_RULES, RulesContent } from '@/lib/defaultRules';
+import {
+  DEFAULT_RULES_BY_LEAGUE,
+  RULES_LEAGUE_TABS,
+  RulesContent,
+  RulesLeagueId,
+} from '@/lib/defaultRules';
 
 interface RulesPageProps {
   onBackToHome: () => void;
@@ -38,6 +43,7 @@ export const RulesPage: React.FC<RulesPageProps> = ({
 }) => {
   const [rulesPublished, setRulesPublished] = useState<boolean>(true);
   const [customRules, setCustomRules] = useState<RulesContent | null>(null);
+  const [selectedLeague, setSelectedLeague] = useState<RulesLeagueId>('main');
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -67,7 +73,17 @@ export const RulesPage: React.FC<RulesPageProps> = ({
     };
   }, []);
 
-  const activeRules = customRules || DEFAULT_SEASON9_RULES;
+  const activeRules = useMemo<RulesContent>(() => {
+    const fallback = DEFAULT_RULES_BY_LEAGUE[selectedLeague];
+    if (!customRules) return fallback;
+    if (customRules.leagues?.[selectedLeague]?.sections) {
+      return customRules.leagues[selectedLeague] as RulesContent;
+    }
+    if (selectedLeague === 'main' && Array.isArray(customRules.sections)) {
+      return customRules;
+    }
+    return fallback;
+  }, [customRules, selectedLeague]);
 
   const filteredSections = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -164,6 +180,30 @@ export const RulesPage: React.FC<RulesPageProps> = ({
           </div>
         ) : (
           <>
+            {/* League Tabs */}
+            <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-2xl bg-white border border-slate-200 shadow-xs w-fit mx-auto">
+              {RULES_LEAGUE_TABS.map((tab) => {
+                const isActive = selectedLeague === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLeague(tab.id);
+                      setSearchQuery('');
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-amber-400 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* 5-Stat Summary Bar */}
             {activeRules.summaryStats && activeRules.summaryStats.length > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">

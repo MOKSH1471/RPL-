@@ -2,7 +2,7 @@ export type OverSpecialType = 'normal' | 'female' | 'super';
 
 export function getDefaultOversForStage(stage?: string): number {
   const s = (stage || '').toLowerCase();
-  if (s.includes('quarter') || s.includes('semi') || s.includes('final')) {
+  if (s.includes('final') && !s.includes('quarter') && !s.includes('semi')) {
     return 8;
   }
   return 6;
