@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import db, { RPL_DB } from '../config/db.js';
 import {
   getAllTeams,
   createTeam,
