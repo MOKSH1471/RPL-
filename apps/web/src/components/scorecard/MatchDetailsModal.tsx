@@ -60,7 +60,11 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
   // Real-time detector: triggers wickets & boundaries animation as soon as admin records an event
   useEffect(() => {
-    if (!match) return;
+    if (!match || match.status !== 'live') {
+      setShowBoundaryAnimation(false);
+      setShowWicketAnimation(false);
+      return;
+    }
 
     const currentInnings = match.currentInningsNumber === 1 ? match.innings1 : match.innings2;
     if (!currentInnings) return;

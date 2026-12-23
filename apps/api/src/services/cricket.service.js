@@ -345,7 +345,7 @@ export async function updateMatch(id, m) {
       match_number = COALESCE(?, match_number)
      WHERE id = ?`,
     [
-      m.status || 'live',
+      m.resultSummary ? 'completed' : (m.status || 'live'),
       m.currentInningsNumber || 1,
       m.target || null,
       m.winnerTeamId || null,

@@ -59,6 +59,7 @@ import {
   shouldRetireAt36,
 } from '@/lib/season9Rules';
 import { MatchActionLogEntry } from '@/types/cricket';
+import { WomensScorerPage } from './WomensScorerPage';
 
 function appendActionLog(
   prev: CricketMatch,
@@ -1522,7 +1523,14 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         )}
 
         {/* VIEW 3: LIVE BALL-BY-BALL SCORER */}
-        {viewMode === 'scoring' && (
+        {viewMode === 'scoring' && (match.teamA?.league === 'womens' || match.teamB?.league === 'womens' || (match as any).league === 'womens') && (
+          <WomensScorerPage
+            initialMatch={match}
+            onBackToHub={() => setViewMode('hub')}
+            isScorecardAdmin={isScorecardAdmin}
+          />
+        )}
+        {viewMode === 'scoring' && !(match.teamA?.league === 'womens' || match.teamB?.league === 'womens' || (match as any).league === 'womens') && (
           <>
             {/* Match Header with Live Scoreboard */}
             <ScorerHeader

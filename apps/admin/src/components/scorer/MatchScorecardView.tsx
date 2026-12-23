@@ -102,7 +102,7 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                     const isAtCrease = batsman.playerId === innings.activeStrikerId || batsman.playerId === innings.activeNonStrikerId;
                     const hasBatted = batsman.balls > 0 || batsman.runs > 0 || isAtCrease || batsman.isOut;
                     const statusText =
-                      batsman.isOut || batsman.isRetiredAt36
+                      batsman.isOut || batsman.isRetiredAt36 || batsman.dismissalText
                         ? batsman.dismissalText || (batsman.isRetiredAt36 ? 'Retired (36+)' : 'out')
                         : hasBatted
                         ? 'not out'
@@ -248,11 +248,28 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                                     Super Over
                                   </span>
                                 )}
-                                {hasFemale && (
-                                  <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[9px]">
-                                    Female Over
-                                  </span>
-                                )}
+                                {(() => {
+                                  const isWomensLeague =
+                                    match.teamA?.league === 'womens' ||
+                                    match.teamB?.league === 'womens' ||
+                                    (match as any).league === 'womens';
+                                  if (isWomensLeague) {
+                                    const bwPlayer =
+                                      match.teamA.players.find((p) => p.id === bowler.playerId) ||
+                                      match.teamB.players.find((p) => p.id === bowler.playerId);
+                                    const isMaleBowler = ['male', 'm'].includes((bwPlayer?.gender || '').toLowerCase());
+                                    return isMaleBowler && bowler.legalBalls > 0 ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[9px]">
+                                        Male Over
+                                      </span>
+                                    ) : null;
+                                  }
+                                  return hasFemale ? (
+                                    <span className="px-1.5 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[9px]">
+                                      Female Over
+                                    </span>
+                                  ) : null;
+                                })()}
                               </>
                             );
                           })()}

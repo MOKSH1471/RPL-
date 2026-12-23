@@ -75,7 +75,9 @@ export const OverTimeline: React.FC<OverTimelineProps> = ({ currentOverBalls, le
     }
     return {
       cls: 'bg-white text-slate-800 border-slate-300 font-bold',
-      label: ball.bonusRuns && ball.bonusRuns > 0
+      label: ball.commentary?.startsWith('Bat touch')
+        ? `+${ball.totalBallRuns}`
+        : ball.bonusRuns && ball.bonusRuns > 0
         ? `${ball.runsOffBat} (+${ball.bonusRuns})`
         : String(ball.runsOffBat),
     };
