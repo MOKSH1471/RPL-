@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShieldAlert, UserCheck, AlertTriangle } from 'lucide-react';
 import { CricketPlayer, WicketType } from '@/types/cricket';
@@ -44,6 +44,16 @@ export const WicketModal: React.FC<WicketModalProps> = ({
   const [newBatsmanId, setNewBatsmanId] = useState<string>(availableBatsmen[0]?.id || '');
   const [runsOnWicket, setRunsOnWicket] = useState<number>(0);
 
+  useEffect(() => {
+    if (isOpen) {
+      setWicketType('caught');
+      setDismissedId(striker.id);
+      setFielderName('');
+      setNewBatsmanId(availableBatsmen[0]?.id || '');
+      setRunsOnWicket(0);
+    }
+  }, [isOpen, striker.id]);
+
   useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
@@ -56,7 +66,7 @@ export const WicketModal: React.FC<WicketModalProps> = ({
     }
     onConfirmWicket({
       wicketType,
-      dismissedPlayerId: dismissedId,
+      dismissedPlayerId: wicketType === 'run_out' || wicketType === 'retired_hurt' ? dismissedId : striker.id,
       fielderName: ['caught', 'run_out', 'stumped'].includes(wicketType) ? fielderName : undefined,
       newBatsmanId,
       runsScored: wicketType === 'run_out' ? runsOnWicket : 0,

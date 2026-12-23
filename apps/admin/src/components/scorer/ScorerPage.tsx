@@ -58,6 +58,38 @@ import {
   calculateSpecialOverAdjustment,
   shouldRetireAt36,
 } from '@/lib/season9Rules';
+import { MatchActionLogEntry } from '@/types/cricket';
+
+function appendActionLog(
+  prev: CricketMatch,
+  action: MatchActionLogEntry['action'],
+  detail: string
+): MatchActionLogEntry[] {
+  const inn = prev.currentInningsNumber === 1 ? prev.innings1 : prev.innings2;
+  const balls = inn?.legalBallsBowled || 0;
+  const ov = `${Math.floor(balls / 6)}.${balls % 6}`;
+  const score = `${inn?.totalRuns ?? 0}/${inn?.totalWickets ?? 0}`;
+  let by = 'scorer';
+  try {
+    const raw = localStorage.getItem('rpl_admin_user');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      by = parsed?.username || parsed?.name || 'scorer';
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const entry: MatchActionLogEntry = {
+    ts: new Date().toISOString(),
+    by,
+    action,
+    inn: prev.currentInningsNumber,
+    over: ov,
+    score,
+    detail,
+  };
+  return [...(prev.actionLog || []), entry].slice(-200);
+}
 
 interface ScorerPageProps {
   onBackToHome: () => void;
@@ -336,6 +368,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     const bowlerGender = (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase();
     if (bowlerGender === 'female' && currentOverType === 'normal') {
       handleSetCurrentOverType('female');
+    } else if (bowlerGender !== 'female' && currentOverType === 'female') {
+      handleSetCurrentOverType('normal');
     }
   }, [activeBowler?.playerId, currentOverNumberUI]);
   const usedSuperOverEntry = Object.entries(currentInnings.specialOvers || {}).find(
@@ -355,6 +389,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       return {
         ...prev,
         [innKey]: inn,
+        actionLog: appendActionLog(
+          prev,
+          'OVER_TYPE_CHANGED',
+          `Over ${ov + 1} set to ${overType}`
+        ),
       };
     });
   };
@@ -479,6 +518,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       return {
         ...prev,
         [innKey]: inn,
+        actionLog: appendActionLog(prev, 'BATTER_CHANGED', 'Batter changed at crease'),
       };
     });
   };
@@ -534,7 +574,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         : 1;
       const effectiveRunsOffBat = runsOffBat * runMultiplier;
       const effectiveExtraRuns = extraRuns * runMultiplier;
-      const m2fBatTouch = isMaleToFemale && !isBatTouch && runsOffBat > 0 ? 1 : 0;
+      const m2fBatTouch = isFemaleStriker && !isBatTouch && runsOffBat > 0 ? 1 : 0;
       const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns + m2fBatTouch;
 
       // Factual delivery log description
@@ -618,7 +658,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       // Extras Breakdown
       inn.extras = { ...inn.extras };
       const hasBonusDoubling = !isBatTouch && (overType === 'super' || isMaleToFemale);
-      const maleToFemaleBatTouchBonus = isMaleToFemale && !isBatTouch && runsOffBat > 0 ? 1 : 0;
+      const maleToFemaleBatTouchBonus = isFemaleStriker && !isBatTouch && runsOffBat > 0 ? 1 : 0;
       const superOverBatBonus = (hasBonusDoubling ? runsOffBat : 0) + maleToFemaleBatTouchBonus;
       const superOverBonusDelta = superOverBatBonus + (overType === 'super' ? (ballEvent.specialOverAdjustment || 0) : 0);
       if (extraType === 'wide') inn.extras.wides += effectiveExtraRuns;
@@ -901,6 +941,13 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       return {
         ...prev,
         [innKey]: inn,
+        actionLog: appendActionLog(
+          prev,
+          isWicket ? 'WICKET' : 'BALL_SCORED',
+          isWicket
+            ? `Wicket (${wicketType}): ${dismissedPlayerName || dismissedPlayerId || 'batter'}`
+            : ballEvent.commentary
+        ),
       };
     });
   };
@@ -961,7 +1008,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       // 2. Revert Extras
       inn.extras = { ...inn.extras };
       const undoHasBonusDoubling = !isUndoBatTouch && (undoOverType === 'super' || isUndoMaleToFemale);
-      const undoMaleToFemaleBatTouchBonus = isUndoMaleToFemale && !isUndoBatTouch && lastBall.runsOffBat > 0 ? 1 : 0;
+      const undoMaleToFemaleBatTouchBonus = isUndoFemaleStriker && !isUndoBatTouch && lastBall.runsOffBat > 0 ? 1 : 0;
       const undoSuperOverBatBonus = (undoHasBonusDoubling ? lastBall.runsOffBat : 0) + undoMaleToFemaleBatTouchBonus;
       const undoSuperOverBonusDelta = undoSuperOverBatBonus + (undoOverType === 'super' ? (lastBall.specialOverAdjustment || 0) : 0);
       if (lastBall.isExtra) {
@@ -1069,6 +1116,11 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         winnerTeamId: revertedStatus === 'live' ? undefined : prev.winnerTeamId,
         resultSummary: revertedStatus === 'live' ? undefined : prev.resultSummary,
         [innKey]: inn,
+        actionLog: appendActionLog(
+          prev,
+          'BALL_UNDONE',
+          `Undid: ${lastBall.commentary || 'last ball'}`
+        ),
       };
     });
   };
@@ -1257,7 +1309,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       {/* Scorer Navigation Card */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm px-5 py-3.5 flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center space-x-3">
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-extrabold text-sm tracking-tight text-slate-900">
                 RPL Match Scorer
               </span>
@@ -1279,7 +1331,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setViewMode('hub')}
@@ -1297,7 +1349,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               <button
                 type="button"
                 onClick={handleToggleSchedulePublished}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-bold flex items-center space-x-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   schedulePublished
                     ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
@@ -1313,7 +1365,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               <button
                 type="button"
                 onClick={handleToggleScorecardPublished}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-bold flex items-center space-x-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   scorecardPublished
                     ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
@@ -1329,7 +1381,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('wizard')}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-black flex items-center space-x-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   viewMode === 'wizard'
                     ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
                     : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
@@ -1356,7 +1408,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       {/* Cloud Sync Warning Banner */}
       {syncAuthError && (
         <div className="bg-amber-500 text-slate-950 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between border border-amber-600 shadow-sm animate-in fade-in">
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-slate-950" />
             <span>{syncAuthError}</span>
           </div>
@@ -1490,7 +1542,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                     <Trophy className="w-6 h-6 stroke-[2.5]" />
                   </div>
                   <div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-600 text-white">
                         Match Completed
                       </span>
@@ -1825,7 +1877,6 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 isOverEnd={currentInnings.currentOverBalls.length === 0 && currentInnings.legalBallsBowled > 0}
                 onPenaltyRuns={recordPenaltyRuns}
                 isMaleToFemale={
-                  (bowlingTeam.players.find((p) => p.id === currentInnings.activeBowlerId)?.gender || '').toLowerCase() !== 'female' &&
                   (battingTeam.players.find((p) => p.id === currentInnings.activeStrikerId)?.gender || '').toLowerCase() === 'female'
                 }
                 onBatTouch={(ranRuns = 0) =>
@@ -1996,12 +2047,12 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
                         <div className="divide-y divide-slate-100">
                           {grp.balls.map((b: any) => (
-                            <div key={b.id} className="py-2.5 flex items-center justify-between">
-                              <div className="flex items-center space-x-2.5">
-                                <span className="font-mono font-bold text-slate-400 w-10">
+                            <div key={b.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-slate-400 w-8 shrink-0">
                                   {b.overNumber}.{b.ballInOver}
                                 </span>
-                                <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                                <span className="font-semibold text-slate-800 flex flex-wrap items-center gap-1.5">
                                   <span>{shortPlayerName(b.bowlerName)} to {shortPlayerName(b.strikerName)}</span>
                                   {(() => {
                                     const st = (logInnings.batsmen || []).find((bt) => bt.name === b.strikerName);
@@ -2016,9 +2067,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                                 </span>
                               </div>
 
-                              <div className="flex items-center space-x-2">
+                              <div className="flex items-center justify-between sm:justify-end gap-2 pl-10 sm:pl-0">
                                 <span className="text-slate-600 font-medium">{b.commentary}</span>
-                                <span className="px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-slate-100 text-slate-800 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-slate-100 text-slate-800 whitespace-nowrap shrink-0">
                                   {b.bonusRuns && b.bonusRuns > 0
                                     ? `${b.runsOffBat} (+${b.bonusRuns})`
                                     : b.totalBallRuns < 0
@@ -2037,6 +2088,42 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 })()}
               </div>
             )}
+
+            {/* Action Log (Audit History) */}
+            <div className="pt-4 mt-4 border-t border-slate-200 space-y-2">
+              <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                Action Log ({match.actionLog?.length || 0})
+              </h4>
+              {!match.actionLog || match.actionLog.length === 0 ? (
+                <div className="px-3 py-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center text-xs text-slate-400">
+                  No actions logged yet. New balls, wickets, batter changes &amp; over type changes will appear here.
+                </div>
+              ) : (
+                <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/50 text-xs">
+                  {[...match.actionLog].reverse().map((entry, idx) => (
+                    <div
+                      key={`${entry.ts}-${idx}`}
+                      className="px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-mono font-bold text-[10px] shrink-0">
+                          {entry.action}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                          Inn {entry.inn} · {entry.over} ({entry.score})
+                        </span>
+                        <span className="text-slate-700 font-medium truncate">
+                          {entry.detail}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                        {entry.by} · {new Date(entry.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
           );
         })()}

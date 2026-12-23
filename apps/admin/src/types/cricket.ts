@@ -191,4 +191,25 @@ export interface CricketMatch {
   resultSummary?: string;
   playerOfTheMatchId?: string;
   streamOverlayToken: string;
+  actionLog?: MatchActionLogEntry[];
+}
+
+export interface MatchActionLogEntry {
+  ts: string;
+  by: string;
+  action:
+    | 'BALL_SCORED'
+    | 'BALL_UNDONE'
+    | 'WICKET'
+    | 'OVER_TYPE_CHANGED'
+    | 'BATTER_CHANGED'
+    | 'BATTER_RETIRED'
+    | 'BOWLER_CHANGED'
+    | 'PENALTY_RUNS'
+    | 'INNINGS_ENDED'
+    | 'MATCH_COMPLETED';
+  inn: 1 | 2;
+  over: string;
+  score: string;
+  detail: string;
 }

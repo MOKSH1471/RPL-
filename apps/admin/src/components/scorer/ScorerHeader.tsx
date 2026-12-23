@@ -147,7 +147,7 @@ export const ScorerHeader: React.FC<ScorerHeaderProps> = ({
           </div>
 
           {/* Innings & Match Actions */}
-          <div className="flex items-center space-x-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto justify-start sm:justify-end">
             {match.status === 'completed' ? (
               <div className="flex items-center space-x-2">
                 <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs flex items-center space-x-1 shadow-2xs">
@@ -178,7 +178,7 @@ export const ScorerHeader: React.FC<ScorerHeaderProps> = ({
                 <button
                   type="button"
                   onClick={onManualEndMatch}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
+                  className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] sm:text-xs flex items-center space-x-1.5 whitespace-nowrap transition-colors cursor-pointer shadow-xs"
                   title="Conclude match and finalize winner"
                 >
                   <Trophy className="w-3.5 h-3.5" />
@@ -201,7 +201,7 @@ export const ScorerHeader: React.FC<ScorerHeaderProps> = ({
               <button
                 type="button"
                 onClick={onCancelMatch}
-                className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center space-x-1 transition-colors cursor-pointer"
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] sm:text-xs font-bold flex items-center space-x-1 whitespace-nowrap transition-colors cursor-pointer"
                 title="Abandon or Cancel Match"
               >
                 <span>End / Cancel</span>

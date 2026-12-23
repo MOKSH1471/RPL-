@@ -37,7 +37,7 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
         </div>
       )}
       {/* ── Row 1: Standard Runs (Primary Keypad) ── */}
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
         {/* 0 (Dot) */}
         <button
           type="button"
@@ -109,7 +109,7 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
           type="button"
           disabled={disabled || !isMaleToFemale || !onBatTouch}
           onClick={() => onBatTouch && onBatTouch(0)}
-          className="h-14 sm:h-16 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-mono font-bold text-lg border border-pink-700 flex flex-col items-center justify-center cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs"
+          className="col-span-2 sm:col-span-1 h-14 sm:h-16 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-mono font-bold text-lg border border-pink-700 flex flex-col items-center justify-center cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs"
           title="Bat Touch (1 run) — enabled only when a male bowler bowls to a female batter"
         >
           <span>+1</span>

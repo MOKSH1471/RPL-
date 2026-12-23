@@ -49,6 +49,8 @@ export async function getAllTeams({ sportId, league } = {}) {
   const [rows] = await pool.query(`SELECT * FROM rpl_cricket_teams ${whereClause} ORDER BY name ASC`, params);
   const teams = rows.map((r) => {
     const resolvedSportId = r.sport_id || 'cricket';
+    const parsedInn1 = typeof r.innings1 === 'string' ? JSON.parse(r.innings1) : r.innings1;
+    const actionLog = Array.isArray(parsedInn1?._actionLog) ? parsedInn1._actionLog : [];
     return {
       id: r.id,
       name: r.name,
@@ -247,6 +249,8 @@ export async function getAllMatches() {
       players: [],
     };
 
+    const parsedInn1 = typeof r.innings1 === 'string' ? JSON.parse(r.innings1) : r.innings1;
+    const actionLog = Array.isArray(parsedInn1?._actionLog) ? parsedInn1._actionLog : [];
     return {
       id: r.id,
       tournamentName: r.tournament_name,
@@ -264,7 +268,8 @@ export async function getAllMatches() {
       target: r.target,
       winnerTeamId: r.winner_team_id,
       resultSummary: r.result_summary,
-      innings1: typeof r.innings1 === 'string' ? JSON.parse(r.innings1) : r.innings1,
+      innings1: parsedInn1,
+      actionLog,
       innings2: r.innings2
         ? typeof r.innings2 === 'string'
           ? JSON.parse(r.innings2)
@@ -307,7 +312,11 @@ export async function createMatch(m) {
       m.status || 'upcoming',
       m.currentInningsNumber || 1,
       m.target || null,
-      JSON.stringify(m.innings1 || {}),
+      JSON.stringify(
+        m.actionLog
+          ? { ...(m.innings1 || {}), _actionLog: m.actionLog.slice(-200) }
+          : (m.innings1 || {})
+      ),
       m.innings2 ? JSON.stringify(m.innings2) : null,
       m.streamOverlayToken || null,
     ]
@@ -341,7 +350,11 @@ export async function updateMatch(id, m) {
       m.target || null,
       m.winnerTeamId || null,
       m.resultSummary || null,
-      JSON.stringify(m.innings1 || {}),
+      JSON.stringify(
+        m.actionLog
+          ? { ...(m.innings1 || {}), _actionLog: m.actionLog.slice(-200) }
+          : (m.innings1 || {})
+      ),
       m.innings2 ? JSON.stringify(m.innings2) : null,
       m.oversPerSide || 10,
       m.scheduledAt || null,

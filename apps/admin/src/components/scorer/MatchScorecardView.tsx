@@ -131,7 +131,9 @@ export const MatchScorecardView: React.FC<MatchScorecardViewProps> = ({ match })
                         {batsman.sixes}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-800">
-                        {batsman.strikeRate.toFixed(1)}
+                        {batsman.balls > 0
+                          ? ((Math.round(batsman.runs) / batsman.balls) * 100).toFixed(1)
+                          : '0.0'}
                       </td>
                     </tr>
                   );
