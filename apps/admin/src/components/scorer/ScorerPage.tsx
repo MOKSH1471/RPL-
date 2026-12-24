@@ -1464,9 +1464,12 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 { id: 'table-tennis' as const, label: '🏓 Table Tennis' },
                 { id: 'carrom' as const, label: '🎯 Carrom' },
               ].map((sp) => {
-                const count = matchesList.filter(
+                const baseCount = matchesList.filter(
                   (m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id
                 ).length;
+                const tbdCount =
+                  sp.id === 'cricket' ? 10 : sp.id === 'football' ? 1 : 0;
+                const count = baseCount + (baseCount > 0 ? tbdCount : 0);
                 const active = hubSportFilter === sp.id;
                 return (
                   <button

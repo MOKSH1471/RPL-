@@ -244,7 +244,11 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                   // { id: 'table-tennis', label: 'Table Tennis', emoji: '🏓' },
                   // { id: 'carrom', label: 'Carrom', emoji: '🎯' },
                 ].map((sp) => {
-                  const count = effectiveMatches.filter((m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id).length;
+                  const baseCount = effectiveMatches.filter((m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id).length;
+                  const tbdCount = !isPreview && baseCount > 0
+                    ? sp.id === 'cricket' ? 10 : sp.id === 'football' ? 1 : 0
+                    : 0;
+                  const count = baseCount + tbdCount;
                   const active = selectedSport === sp.id;
                   return (
                     <button

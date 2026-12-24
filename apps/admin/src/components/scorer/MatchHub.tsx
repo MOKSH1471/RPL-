@@ -100,6 +100,7 @@ export const MatchHub: React.FC<MatchHubProps> = ({
   };
   const visibleTbdKnockouts = KNOCKOUT_PLACEHOLDERS.filter((k) => {
     if (hiddenTbdIds.includes(k.id)) return false;
+    if (hasCricketMatches && k.sport !== 'cricket') return false;
     if (hasCricketMatches && leagueFilter !== 'all') return k.league === leagueFilter;
     if (!hasCricketMatches && matches.length > 0) return k.sport === 'football';
     return true;
