@@ -80,6 +80,9 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
   const [matches, setMatches] = useState<PublicScheduledMatch[]>([]);
   const [selectedSport, setSelectedSport] = useState<string>('cricket');
   const [selectedLeague, setSelectedLeague] = useState<string>('all');
+  const [selectedDay, setSelectedDay] = useState<string>('all');
+  const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     try {
       return localStorage.getItem('rpl_my_team_id') || 'all';
@@ -147,7 +150,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
             <button
               type="button"
               onClick={() => {
-                window.location.hash = '/scorecard';
+                window.location.href = '/scorecard';
               }}
               className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
             >
@@ -196,6 +199,38 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
           const effectiveMatches = isPreview ? DUMMY_PREVIEW_MATCHES : matches;
           return (
           <div className="space-y-6">
+            <details className="rounded-2xl bg-white border border-amber-200/90 shadow-xs overflow-hidden group">
+              <summary className="px-4 py-3 cursor-pointer flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-slate-900 select-none hover:bg-amber-50/50 transition-colors">
+                <span>🍽️ Meal Timings &amp; Venues (All Days)</span>
+                <span className="text-[11px] font-bold text-amber-700 group-open:hidden">Tap to view</span>
+                <span className="text-[11px] font-bold text-amber-700 hidden group-open:inline">Hide</span>
+              </summary>
+              <div className="px-4 pb-4 pt-2 border-t border-amber-100 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-700">
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <strong className="text-slate-900">Breakfast:</strong> 07:45 – 08:45
+                  <span className="block text-[11px] text-slate-500">At Bhojanalay of Shrimad Rajchandra Aatma Tatva Research Centre</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <strong className="text-slate-900">Lunch:</strong> 12:00 – 13:00
+                  <span className="block text-[11px] text-slate-500">At Bhojanalay of Shrimad Rajchandra Aatma Tatva Research Centre</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 sm:col-span-2">
+                  <strong className="text-slate-900">High Tea:</strong>{' '}
+                  <span className="text-[11px] text-slate-600">
+                    <strong>25 Dec:</strong> 15:30 (Shrimad Rajchandra Aatma Tatva Research Centre) &nbsp;|&nbsp;{' '}
+                    <strong>26 &amp; 27 Dec:</strong> 15:30 – 17:00 (Courtyard of Shree Raj Educational Centre)
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <strong className="text-slate-900">Dinner:</strong> 17:45 – 18:45
+                  <span className="block text-[11px] text-slate-500">At Bhojanalay of Shrimad Rajchandra Aatma Tatva Research Centre</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <strong className="text-slate-900">Midnight Snacks:</strong> 19:30 – 22:30
+                  <span className="block text-[11px] text-slate-500">At courtyard of Shree Raj Educational Centre</span>
+                </div>
+              </div>
+            </details>
             {isPreview && (
               <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
                 👀 <strong>Layout Preview:</strong> Showing sample fixtures only (no database matches). Official fixtures will appear automatically once scheduled in Admin.
@@ -206,8 +241,8 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 {[
                   { id: 'cricket', label: 'Cricket', emoji: '🏏' },
                   { id: 'football', label: 'Football', emoji: '⚽' },
-                  { id: 'table-tennis', label: 'Table Tennis', emoji: '🏓' },
-                  { id: 'carrom', label: 'Carrom', emoji: '🎯' },
+                  // { id: 'table-tennis', label: 'Table Tennis', emoji: '🏓' },
+                  // { id: 'carrom', label: 'Carrom', emoji: '🎯' },
                 ].map((sp) => {
                   const count = effectiveMatches.filter((m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id).length;
                   const active = selectedSport === sp.id;
@@ -306,6 +341,57 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               </div>
             )}
 
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'All Days' },
+                  { id: '2026-12-25', label: '25 Dec' },
+                  { id: '2026-12-26', label: '26 Dec' },
+                  { id: '2026-12-27', label: '27 Dec' },
+                ].map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setSelectedDay(d.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                      selectedDay === d.id
+                        ? 'bg-slate-900 text-amber-300 shadow-2xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'live', label: 'Live' },
+                  { id: 'upcoming', label: 'Upcoming' },
+                  { id: 'completed', label: 'Completed' },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setSelectedStatus(st.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      selectedStatus === st.id
+                        ? 'bg-amber-500 text-slate-950 shadow-2xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search team or match #"
+                className="w-full sm:w-52 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+            </div>
             {(() => {
               const filtered = effectiveMatches.filter((m) => {
                 if ((m.teamA?.sportId || 'cricket').toLowerCase() !== selectedSport) return false;
@@ -318,7 +404,51 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 }
                 return true;
               });
-              if (filtered.length === 0) {
+              // Inject TBD knockout fixtures & 90s Nostalgia Games as normal schedule cards
+              const tbdExtras: any[] = [
+                { id: 'tbd-smilestone', matchNumber: 18.5, sportId: 'cricket', league: 'all', stage: 'Smile Stone Activity', teamA: { name: 'Field Visit' }, teamB: { name: '' }, scheduledAt: '2026-12-26T08:30:00', timeLabel: '26 Dec 2026, 8:30 am – 11:00 am', status: 'upcoming', isTbd: true, isEvent: true, eventTitle: 'Smile Stone Activity (Field Visit)', eventSubtitle: 'Special field visit activity on 26th December morning.' },
+                { id: 'tbd-36', matchNumber: 36, sportId: 'cricket', league: 'womens', stage: 'Semi Final', teamA: { name: 'A1' }, teamB: { name: 'B2' }, scheduledAt: '2026-12-26T17:30:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-37', matchNumber: 37, sportId: 'cricket', league: 'womens', stage: 'Semi Final', teamA: { name: 'B1' }, teamB: { name: 'A2' }, scheduledAt: '2026-12-26T18:00:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-nostalgia', matchNumber: 37.5, sportId: 'cricket', league: 'all', stage: '90s Nostalgia Games', teamA: { name: 'Female & Male Events' }, teamB: { name: 'Duck, Lemon & Spoon, Skipping, Pick & Drop, Three Legged' }, scheduledAt: '2026-12-26T18:30:00', timeLabel: '26 Dec 2026, 6:30 pm – 10:30 pm', status: 'upcoming', isTbd: true, isNostalgia: true },
+                { id: 'tbd-45', matchNumber: 45, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 1 · A1' }, teamB: { name: 'B2' }, scheduledAt: '2026-12-27T12:30:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-46', matchNumber: 46, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 2 · B1' }, teamB: { name: 'A2' }, scheduledAt: '2026-12-27T13:15:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-47', matchNumber: 47, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 3 · C1' }, teamB: { name: 'L2' }, scheduledAt: '2026-12-27T14:00:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-48', matchNumber: 48, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 4 · C2' }, teamB: { name: 'L1' }, scheduledAt: '2026-12-27T14:45:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-49', matchNumber: 49, sportId: 'cricket', league: 'main', stage: 'Semi Final', teamA: { name: 'Winner QF1' }, teamB: { name: 'Winner QF3' }, scheduledAt: '2026-12-27T15:30:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-50', matchNumber: 50, sportId: 'cricket', league: 'main', stage: 'Semi Final', teamA: { name: 'Winner QF2' }, teamB: { name: 'Winner QF4' }, scheduledAt: '2026-12-27T16:15:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
+                { id: 'tbd-52', matchNumber: 52, sportId: 'cricket', league: 'womens', stage: 'Final', teamA: { name: 'Winner SF1' }, teamB: { name: 'Winner SF2' }, scheduledAt: '2026-12-27T17:45:00', oversPerSide: 8, status: 'upcoming', isTbd: true },
+                { id: 'tbd-53', matchNumber: 53, sportId: 'football', league: 'football', stage: 'Final', teamA: { name: 'A1' }, teamB: { name: 'A2' }, scheduledAt: '2026-12-27T18:30:00', status: 'upcoming', isTbd: true },
+                { id: 'tbd-54', matchNumber: 54, sportId: 'cricket', league: 'main', stage: 'Final', teamA: { name: 'Winner SF1' }, teamB: { name: 'Winner SF2' }, scheduledAt: '2026-12-27T19:00:00', oversPerSide: 8, status: 'upcoming', isTbd: true },
+              ];
+              const existingNums = new Set(filtered.map((m) => Number(m.matchNumber)));
+              const visibleExtras = tbdExtras.filter((e) => {
+                if (!e.isNostalgia && !e.isEvent && existingNums.has(Number(e.matchNumber))) return false;
+                if (selectedTeamId !== 'all') return false;
+                if (selectedSport !== e.sportId) return false;
+                if (e.sportId === 'cricket' && selectedLeague !== 'all' && e.league !== 'all' && e.league !== selectedLeague) {
+                  return false;
+                }
+                return true;
+              });
+              const q = searchQuery.trim().toLowerCase();
+              const displayList = [...filtered, ...visibleExtras]
+                .filter((m: any) => {
+                  if (selectedDay !== 'all') {
+                    const ds = String(m.scheduledAt || '');
+                    if (!ds.startsWith(selectedDay)) return false;
+                  }
+                  if (selectedStatus !== 'all' && String(m.status || 'upcoming').toLowerCase() !== selectedStatus) {
+                    return false;
+                  }
+                  if (q) {
+                    const hay = `${m.matchNumber || ''} ${m.teamA?.name || ''} ${m.teamB?.name || ''} ${m.stage || ''} ${m.eventTitle || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                  }
+                  return true;
+                })
+                .sort((a, b) => Number(a.matchNumber || 0) - Number(b.matchNumber || 0));
+
+              if (displayList.length === 0) {
                 return (
                   <div className="p-10 rounded-3xl bg-white border border-slate-200 text-center space-y-2 shadow-xs">
                     <Calendar className="w-8 h-8 text-amber-500 mx-auto" />
@@ -329,26 +459,55 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               }
               return (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filtered.map((m) => (
+                  {displayList.map((m: any) => (
                     <div
                       key={m.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
-                        window.location.hash = `/scorecard?match=${encodeURIComponent(m.id)}`;
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          window.location.hash = `/scorecard?match=${encodeURIComponent(m.id)}`;
-                        }
-                      }}
-                      className="p-5 rounded-3xl bg-white border border-slate-200 hover:border-amber-400 hover:bg-amber-50/20 shadow-xs hover:shadow-md transition-all cursor-pointer space-y-3"
+                      role={m.isTbd ? undefined : 'button'}
+                      tabIndex={m.isTbd ? undefined : 0}
+                      onClick={
+                        m.isTbd
+                          ? undefined
+                          : () => {
+                              window.location.href = `/scorecard?match=${encodeURIComponent(m.id)}`;
+                            }
+                      }
+                      onKeyDown={
+                        m.isTbd
+                          ? undefined
+                          : (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                window.location.href = `/scorecard?match=${encodeURIComponent(m.id)}`;
+                              }
+                            }
+                      }
+                      className={`p-5 rounded-3xl bg-white border border-slate-200 shadow-xs transition-all space-y-3 ${
+                        m.isTbd ? '' : 'hover:border-amber-400 hover:bg-amber-50/20 hover:shadow-md cursor-pointer'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                          Match #{m.matchNumber || '-'} • {m.stage || 'League Match'}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                            {m.isNostalgia || m.isEvent ? m.stage : `Match #${m.matchNumber || '-'} • ${m.stage || 'League Match'}`}
+                          </span>
+                          {!m.isNostalgia && !m.isEvent && (() => {
+                            const sp = String(m.teamA?.sportId || m.sportId || 'cricket').toLowerCase();
+                            const lg = String(m.league || m.teamA?.league || '').toLowerCase();
+                            const badge =
+                              sp === 'football' || lg === 'football'
+                                ? { label: 'Football', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                                : lg.includes('women')
+                                  ? { label: "Women's", cls: 'bg-pink-50 text-pink-700 border-pink-200' }
+                                  : lg.includes('kac')
+                                    ? { label: 'Kaccha-Pakka', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                                    : { label: 'Main', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+                            return (
+                              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border ${badge.cls}`}>
+                                {badge.label}
+                              </span>
+                            );
+                          })()}
+                        </div>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
                             m.status === 'live'
@@ -361,19 +520,33 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                           {m.status || 'upcoming'}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between gap-3 py-2 border-y border-slate-100">
-                        <span className="font-extrabold text-sm text-slate-900 truncate">
-                          {m.teamA?.name || 'Team A'}
-                        </span>
-                        <span className="text-[11px] font-black text-amber-600 shrink-0">VS</span>
-                        <span className="font-extrabold text-sm text-slate-900 truncate text-right">
-                          {m.teamB?.name || 'Team B'}
-                        </span>
-                      </div>
+                      {m.isNostalgia ? (
+                        <div className="py-2 border-y border-slate-100 space-y-1 text-xs text-slate-700">
+                          <div className="font-extrabold text-sm text-slate-900">90s Nostalgia Games (Male &amp; Female)</div>
+                          <div className="font-medium text-slate-600">
+                            Duck Race • Lemon &amp; Spoon • Skipping • Pick &amp; Drop • Three Legged Race
+                          </div>
+                        </div>
+                      ) : m.isEvent ? (
+                        <div className="py-2 border-y border-slate-100 space-y-1 text-xs text-slate-700">
+                          <div className="font-extrabold text-sm text-slate-900">{m.eventTitle}</div>
+                          <div className="font-medium text-slate-600">{m.eventSubtitle}</div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-3 py-2 border-y border-slate-100">
+                          <span className="font-extrabold text-sm text-slate-900 truncate">
+                            {m.teamA?.name || 'Team A'}
+                          </span>
+                          <span className="text-[11px] font-black text-amber-600 shrink-0">VS</span>
+                          <span className="font-extrabold text-sm text-slate-900 truncate text-right">
+                            {m.teamB?.name || 'Team B'}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
                         <span className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {m.scheduledAt ? new Date(m.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Time TBA'}
+                          {m.timeLabel || (m.scheduledAt ? new Date(m.scheduledAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Time TBA')}
                         </span>
                         {m.oversPerSide && <span>{m.oversPerSide} Overs</span>}
                       </div>
@@ -500,6 +673,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
         </div>
         </>
         )}
+
       </main>
 
       {/* ── 5. Global Official Footer ── */}

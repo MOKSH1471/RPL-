@@ -32,6 +32,29 @@ interface MatchHubProps {
   onEditMatch?: (match: CricketMatch) => void;
 }
 
+const KNOCKOUT_PLACEHOLDERS = [
+  { id: 'tbd-36', matchNumber: 36, sport: 'cricket', league: 'womens', stage: 'Semi Final', label: 'A1 vs B2', time: '26 Dec · 5:30 PM', overs: 6 },
+  { id: 'tbd-37', matchNumber: 37, sport: 'cricket', league: 'womens', stage: 'Semi Final', label: 'B1 vs A2', time: '26 Dec · 6:00 PM', overs: 6 },
+  { id: 'tbd-45', matchNumber: 45, sport: 'cricket', league: 'main', stage: 'Quarter Final', label: 'QF 1 · A1 vs B2', time: '27 Dec · 12:30 PM', overs: 6 },
+  { id: 'tbd-46', matchNumber: 46, sport: 'cricket', league: 'main', stage: 'Quarter Final', label: 'QF 2 · B1 vs A2', time: '27 Dec · 1:15 PM', overs: 6 },
+  { id: 'tbd-47', matchNumber: 47, sport: 'cricket', league: 'main', stage: 'Quarter Final', label: 'QF 3 · C1 vs L2', time: '27 Dec · 2:00 PM', overs: 6 },
+  { id: 'tbd-48', matchNumber: 48, sport: 'cricket', league: 'main', stage: 'Quarter Final', label: 'QF 4 · C2 vs L1', time: '27 Dec · 2:45 PM', overs: 6 },
+  { id: 'tbd-49', matchNumber: 49, sport: 'cricket', league: 'main', stage: 'Semi Final', label: 'SF 1 · Winner QF1 vs Winner QF3', time: '27 Dec · 3:30 PM', overs: 6 },
+  { id: 'tbd-50', matchNumber: 50, sport: 'cricket', league: 'main', stage: 'Semi Final', label: 'SF 2 · Winner QF2 vs Winner QF4', time: '27 Dec · 4:15 PM', overs: 6 },
+  { id: 'tbd-52', matchNumber: 52, sport: 'cricket', league: 'womens', stage: 'Final', label: "Women's Final · Winner SF1 vs SF2", time: '27 Dec · 5:45 PM', overs: 8 },
+  { id: 'tbd-53', matchNumber: 53, sport: 'football', league: 'football', stage: 'Final', label: 'Football Final · A1 vs A2', time: '27 Dec · 6:30 PM', overs: 0 },
+  { id: 'tbd-54', matchNumber: 54, sport: 'cricket', league: 'main', stage: 'Final', label: 'Main Final · Winner SF1 vs SF2', time: '27 Dec · 7:00 PM', overs: 8 },
+];
+
+const readHiddenTbd = (): string[] => {
+  try {
+    const raw = localStorage.getItem('rpl_tbd_knockouts_hidden');
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
 export const MatchHub: React.FC<MatchHubProps> = ({
   matches,
   activeMatchId,
@@ -54,12 +77,38 @@ export const MatchHub: React.FC<MatchHubProps> = ({
     return 'Main';
   };
 
-  const filteredMatches =
-    leagueFilter === 'all' ? matches : matches.filter((m) => getMatchLeague(m) === leagueFilter);
+  const hasCricketMatches = matches.some(
+    (m) => String((m.teamA as any)?.sportId || (m as any).sportId || (m as any).sport_id || 'cricket').toLowerCase() === 'cricket'
+  );
+  const filteredMatches = (
+    !hasCricketMatches || leagueFilter === 'all'
+      ? [...matches]
+      : matches.filter((m) => getMatchLeague(m) === leagueFilter)
+  ).sort((a, b) => Number(a.matchNumber || 0) - Number(b.matchNumber || 0));
+
+  const [hiddenTbdIds, setHiddenTbdIds] = React.useState<string[]>(() => readHiddenTbd());
+  const removeTbdKnockout = (id: string) => {
+    setHiddenTbdIds((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      try {
+        localStorage.setItem('rpl_tbd_knockouts_hidden', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const visibleTbdKnockouts = KNOCKOUT_PLACEHOLDERS.filter((k) => {
+    if (hiddenTbdIds.includes(k.id)) return false;
+    if (hasCricketMatches && leagueFilter !== 'all') return k.league === leagueFilter;
+    if (!hasCricketMatches && matches.length > 0) return k.sport === 'football';
+    return true;
+  });
 
   const liveCount = filteredMatches.filter((m) => m.status === 'live').length;
   const completedCount = filteredMatches.filter((m) => m.status === 'completed').length;
-  const upcomingCount = filteredMatches.filter((m) => m.status === 'upcoming').length;
+  const upcomingCount =
+    filteredMatches.filter((m) => m.status === 'upcoming').length + visibleTbdKnockouts.length;
 
   return (
     <div className="space-y-6 text-slate-900 font-sans">
@@ -90,7 +139,7 @@ export const MatchHub: React.FC<MatchHubProps> = ({
             Total Matches
           </span>
           <span className="text-2xl font-black text-slate-900 font-mono mt-1 block">
-            {matches.length}
+            {filteredMatches.length + visibleTbdKnockouts.length}
           </span>
         </div>
 
@@ -160,6 +209,7 @@ export const MatchHub: React.FC<MatchHubProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
+            {hasCricketMatches && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200/80 p-1.5 rounded-2xl shadow-2xs">
                 {[
@@ -186,6 +236,7 @@ export const MatchHub: React.FC<MatchHubProps> = ({
                 Showing {filteredMatches.length} of {matches.length} matches
               </span>
             </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {filteredMatches.map((match) => {
@@ -597,6 +648,51 @@ export const MatchHub: React.FC<MatchHubProps> = ({
           </div>
         )}
       </div>
+
+      {/* ── TBD Knockout Dummy Cards (deletable once real match is scheduled) ── */}
+      {visibleTbdKnockouts.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-sm font-black text-violet-900 uppercase tracking-wider">
+              Knockout Fixtures — TBD ({visibleTbdKnockouts.length})
+            </h4>
+            <span className="text-[11px] font-bold text-slate-400">
+              Delete after scheduling real match
+            </span>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {visibleTbdKnockouts.map((k) => (
+              <div
+                key={k.id}
+                className="bg-violet-50/50 border border-dashed border-violet-300 rounded-2xl p-4 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black uppercase">
+                    <span className="text-slate-700">Match #{k.matchNumber}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200">
+                      {k.stage}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">
+                      {k.league === 'womens' ? "Women's" : k.league === 'football' ? 'Football' : 'Main'}
+                    </span>
+                    {k.overs > 0 && <span className="text-amber-700">{k.overs} Ov</span>}
+                  </div>
+                  <p className="text-sm font-extrabold text-slate-900 truncate">{k.label}</p>
+                  <p className="text-[11px] font-semibold text-slate-500">{k.time}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeTbdKnockout(k.id)}
+                  className="p-2 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer shrink-0"
+                  title="Delete dummy knockout card"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Delete Match Confirmation Modal */}
       {matchToDelete && (

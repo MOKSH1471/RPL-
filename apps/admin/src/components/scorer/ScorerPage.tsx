@@ -114,7 +114,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
   const [matchesList, setMatchesList] = useState<CricketMatch[]>(() => loadMatchesList());
   const [hasLoadedFromDb, setHasLoadedFromDb] = useState(false);
   const [viewMode, setViewMode] = useState<'scoring' | 'hub' | 'wizard'>(initialView);
-  const [hubSportFilter, setHubSportFilter] = useState<'all' | 'cricket' | 'football' | 'table-tennis' | 'carrom'>('all');
+  const [hubSportFilter, setHubSportFilter] = useState<'all' | 'cricket' | 'football' | 'table-tennis' | 'carrom'>('cricket');
   const [schedulePublished, setSchedulePublished] = useState<boolean>(false);
   const [scorecardPublished, setScorecardPublished] = useState<boolean>(false);
   const [pendingTossMatch, setPendingTossMatch] = useState<CricketMatch | null>(null);
@@ -1457,16 +1457,14 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs">
               {[
-                { id: 'all' as const, label: 'All Sports' },
                 { id: 'cricket' as const, label: '🏏 Cricket' },
                 { id: 'football' as const, label: '⚽ Football' },
                 { id: 'table-tennis' as const, label: '🏓 Table Tennis' },
                 { id: 'carrom' as const, label: '🎯 Carrom' },
               ].map((sp) => {
-                const count =
-                  sp.id === 'all'
-                    ? matchesList.length
-                    : matchesList.filter((m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id).length;
+                const count = matchesList.filter(
+                  (m) => (m.teamA?.sportId || 'cricket').toLowerCase() === sp.id
+                ).length;
                 const active = hubSportFilter === sp.id;
                 return (
                   <button

@@ -546,7 +546,16 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
             <button
               type="button"
               onClick={() => {
-                window.location.hash = '/scorecard';
+                window.location.href = '/schedule';
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Full Schedule →
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = '/scorecard';
               }}
               className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
             >
