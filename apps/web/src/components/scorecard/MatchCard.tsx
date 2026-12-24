@@ -234,8 +234,9 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
       return `${team2.name || team2.name} need ${runsNeeded} runs in ${ballsRemaining} balls · Target ${match.target}`;
     }
     if (match.status === 'upcoming') {
-      return match.scheduledAt
-        ? new Date(match.scheduledAt).toLocaleString('en-IN', {
+      const scheduledAt = (match as any).scheduledAt;
+      return scheduledAt
+        ? new Date(scheduledAt).toLocaleString('en-IN', {
             day: '2-digit',
             month: 'short',
             hour: '2-digit',
