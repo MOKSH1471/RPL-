@@ -236,7 +236,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 👀 <strong>Layout Preview:</strong> Showing sample fixtures only (no database matches). Official fixtures will appear automatically once scheduled in Admin.
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
+            <div className="sticky top-[56px] z-30 flex flex-wrap items-center justify-between gap-3 bg-white/95 backdrop-blur-md p-3 rounded-2xl border border-slate-200 shadow-sm">
               <div className="flex flex-wrap items-center gap-2">
                 {[
                   { id: 'cricket', label: 'Cricket', emoji: '🏏' },
@@ -682,6 +682,15 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
 
       {/* ── 5. Global Official Footer ── */}
       <Footer onRegisterClick={onRegisterClick} onCheckPassClick={onCheckPassClick} />
+
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        aria-label="Scroll to top"
+        className="fixed bottom-16 right-4 sm:right-6 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-slate-700 shadow-lg text-xs font-extrabold cursor-pointer transition-all"
+      >
+        ↑ Top
+      </button>
     </div>
   );
 };

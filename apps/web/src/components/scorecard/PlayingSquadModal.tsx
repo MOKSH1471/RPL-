@@ -14,6 +14,10 @@ const TEAM_LOGO_ALIASES: Record<string, string> = {
   "bachchan's blasters": "Bachan's Blasters.png",
   "cute chotta chetans": "Cute Chotta Cehtans.png",
   "fabulous falgunis": "Faboulous Falgunis.png",
+  "fabulous falguni's": "Faboulous Falgunis.png",
+  "bindaas briganza's": "Bindaas Briganzas.png",
+  "beautiful barbie's": "Beautiful Barbies.png",
+  "yamraj ke yoddha": "Yamraj Ke Yodha.png",
 };
 
 const getLocalLogoByName = (name?: string): string | null => {

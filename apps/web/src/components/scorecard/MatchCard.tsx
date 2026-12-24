@@ -25,6 +25,10 @@ const TEAM_LOGO_ALIASES: Record<string, string> = {
   "bachchan's blasters": "Bachan's Blasters.png",
   "cute chotta chetans": "Cute Chotta Cehtans.png",
   "fabulous falgunis": "Faboulous Falgunis.png",
+  "fabulous falguni's": "Faboulous Falgunis.png",
+  "bindaas briganza's": "Bindaas Briganzas.png",
+  "beautiful barbie's": "Beautiful Barbies.png",
+  "yamraj ke yoddha": "Yamraj Ke Yodha.png",
 };
 
 const getLocalLogoByName = (name?: string): string | null => {
@@ -230,7 +234,14 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
       return `${team2.name || team2.name} need ${runsNeeded} runs in ${ballsRemaining} balls · Target ${match.target}`;
     }
     if (match.status === 'upcoming') {
-      return 'Match scheduled';
+      return match.scheduledAt
+        ? new Date(match.scheduledAt).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : 'Match scheduled';
     }
     return match.matchNumber ? `RPL Season 9 Match ${match.matchNumber}` : 'RPL Season 9 Match';
   };
@@ -258,10 +269,24 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
 
       {/* ── Top Header Row: Stage / Venue & Status ── */}
       <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-3 border-b border-slate-100">
-        <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider truncate">
-          {match.stage || `Match ${match.matchNumber || 1}`} · {match.oversPerSide || 10} Overs
-          
-        </span>
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider truncate">
+            Match #{match.matchNumber || 1} · {match.stage || 'League Match'} · {match.oversPerSide || 10} Overs
+          </span>
+          {(() => {
+            const lg = String((match as any).league || (match.teamA as any)?.league || '').toLowerCase();
+            const badge = lg.includes('women')
+              ? { label: "Women's", cls: 'bg-pink-50 text-pink-700 border-pink-200' }
+              : lg.includes('kac')
+                ? { label: 'Kaccha-Pakka', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                : { label: 'Main', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+            return (
+              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border shrink-0 ${badge.cls}`}>
+                {badge.label}
+              </span>
+            );
+          })()}
+        </div>
         <div className="shrink-0">{renderStatus()}</div>
       </div>
 

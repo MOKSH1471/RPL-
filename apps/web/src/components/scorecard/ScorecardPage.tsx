@@ -297,8 +297,30 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
     setSelectedTeamId('all');
   }, [selectedSport, selectedLeague]);
 
+  const existingMatchNums = new Set(matches.map((m) => Number(m.matchNumber)));
+  const tbdKnockoutMatches: any[] = [
+    { id: 'tbd-36', matchNumber: 36, stage: 'Semi Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-26T17:30:00', league: 'womens', teamA: { id: 'tbd-36a', name: 'A1', sportId: 'cricket', league: 'womens', colorCode: '#db2777' }, teamB: { id: 'tbd-36b', name: 'B2', sportId: 'cricket', league: 'womens', colorCode: '#db2777' } },
+    { id: 'tbd-37', matchNumber: 37, stage: 'Semi Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-26T18:00:00', league: 'womens', teamA: { id: 'tbd-37a', name: 'B1', sportId: 'cricket', league: 'womens', colorCode: '#db2777' }, teamB: { id: 'tbd-37b', name: 'A2', sportId: 'cricket', league: 'womens', colorCode: '#db2777' } },
+    { id: 'tbd-45', matchNumber: 45, stage: 'Quarter Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T12:30:00', league: 'main', teamA: { id: 'tbd-45a', name: 'A1', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-45b', name: 'B2', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+    { id: 'tbd-46', matchNumber: 46, stage: 'Quarter Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T13:15:00', league: 'main', teamA: { id: 'tbd-46a', name: 'B1', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-46b', name: 'A2', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+    { id: 'tbd-47', matchNumber: 47, stage: 'Quarter Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T14:00:00', league: 'main', teamA: { id: 'tbd-47a', name: 'C1', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-47b', name: 'L2', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+    { id: 'tbd-48', matchNumber: 48, stage: 'Quarter Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T14:45:00', league: 'main', teamA: { id: 'tbd-48a', name: 'C2', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-48b', name: 'L1', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+    { id: 'tbd-49', matchNumber: 49, stage: 'Semi Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T15:30:00', league: 'main', teamA: { id: 'tbd-49a', name: 'Winner QF1', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-49b', name: 'Winner QF3', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+    { id: 'tbd-50', matchNumber: 50, stage: 'Semi Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T16:15:00', league: 'main', teamA: { id: 'tbd-50a', name: 'Winner QF2', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-50b', name: 'Winner QF4', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+    { id: 'tbd-52', matchNumber: 52, stage: 'Final', oversPerSide: 8, status: 'upcoming', scheduledAt: '2026-12-27T17:45:00', league: 'womens', teamA: { id: 'tbd-52a', name: 'Winner SF1', sportId: 'cricket', league: 'womens', colorCode: '#db2777' }, teamB: { id: 'tbd-52b', name: 'Winner SF2', sportId: 'cricket', league: 'womens', colorCode: '#db2777' } },
+    { id: 'tbd-53', matchNumber: 53, stage: 'Final', oversPerSide: 0, status: 'upcoming', scheduledAt: '2026-12-27T18:30:00', league: 'football', teamA: { id: 'tbd-53a', name: 'A1', sportId: 'football', league: 'football', colorCode: '#059669' }, teamB: { id: 'tbd-53b', name: 'A2', sportId: 'football', league: 'football', colorCode: '#059669' } },
+    { id: 'tbd-54', matchNumber: 54, stage: 'Final', oversPerSide: 8, status: 'upcoming', scheduledAt: '2026-12-27T19:00:00', league: 'main', teamA: { id: 'tbd-54a', name: 'Winner SF1', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-54b', name: 'Winner SF2', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
+  ].filter((k) => {
+    if (existingMatchNums.has(k.matchNumber)) return false;
+    if (selectedTeamId !== 'all') return false;
+    if (filterStatus === 'live' || filterStatus === 'completed') return false;
+    if (k.teamA.sportId !== selectedSport) return false;
+    if (selectedSport === 'cricket' && selectedLeague !== 'all' && k.league !== selectedLeague) return false;
+    return true;
+  });
+
   // Filter matches based on search query, status chip & team filter
-  const filteredMatches = effectiveSportMatches.filter((m) => {
+  const filteredMatches = [...effectiveSportMatches.filter((m) => {
     if (selectedTeamId !== 'all' && m.teamA?.id !== selectedTeamId && m.teamB?.id !== selectedTeamId) {
       return false;
     }
@@ -322,7 +344,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
       (m.venue && m.venue.toLowerCase().includes(q)) ||
       (m.stage && m.stage.toLowerCase().includes(q))
     );
-  });
+  }), ...tbdKnockoutMatches].sort((a, b) => Number(a.matchNumber || 0) - Number(b.matchNumber || 0));
 
   const liveMatches = matches.filter(
     (m) => m.status === 'live' || m.status === 'innings_break'
@@ -347,7 +369,16 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
             <button
               type="button"
               onClick={() => {
-                window.location.hash = '/squad';
+                window.location.href = '/schedule';
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Schedule →
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = '/squad';
               }}
               className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
             >
@@ -401,16 +432,18 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
 
       {/* ── Sports Navigation & Filter Bar (No Horizontal Scrolling) ── */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/90 p-2.5 sm:p-3.5 shadow-xs mb-6 space-y-3">
+      <div className="sticky top-[56px] z-30 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 p-2.5 sm:p-3.5 shadow-sm mb-6 space-y-3">
         {/* Sport Pills */}
         <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-100">
           {[
             { id: 'cricket', label: 'Cricket', emoji: '🏏' },
             { id: 'football', label: 'Football', emoji: '⚽' },
-            { id: 'table-tennis', label: 'Table Tennis', emoji: '🏓' },
-            { id: 'carrom', label: 'Carrom', emoji: '🎯' },
+            // { id: 'table-tennis', label: 'Table Tennis', emoji: '🏓' },
+            // { id: 'carrom', label: 'Carrom', emoji: '🎯' },
           ].map((sp) => {
-            const count = matches.filter((m) => ((m.teamA as any)?.sportId || 'cricket').toLowerCase() === sp.id).length;
+            const baseCount = matches.filter((m) => ((m.teamA as any)?.sportId || 'cricket').toLowerCase() === sp.id).length;
+            const tbdCount = baseCount > 0 ? (sp.id === 'cricket' ? 10 : sp.id === 'football' ? 1 : 0) : 0;
+            const count = baseCount + tbdCount;
             const isActive = selectedSport === sp.id;
             return (
               <button
@@ -418,7 +451,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                 type="button"
                 onClick={() => {
                   setSelectedSport(sp.id);
-                  setSelectedLeague('all');
+                  setSelectedLeague(activeTab === 'table' ? 'main' : 'all');
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer border ${
                   isActive
@@ -721,12 +754,20 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                       </div>
                       <div className="flex items-center justify-between gap-4 py-2 border-y border-slate-100">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: match.teamA.colorCode || '#D97706' }}
-                          >
-                            {match.teamA.name}
-                          </span>
+                          {String(match.id || '').startsWith('tbd-') ? (
+                            <span
+                              className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: match.teamA.colorCode || '#059669' }}
+                            >
+                              {match.teamA.name}
+                            </span>
+                          ) : (
+                            <img
+                              src={`${((import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:5005' : 'https://rpl-api-w3x1.onrender.com')).replace(/\/+$/, '').replace(/\/api$/, '')}/team-logos/${encodeURIComponent(String(match.teamA.name || '').toLowerCase() === "nandu's nawabs" ? 'Natkhat Nandus.png' : `${match.teamA.name}.png`)}`}
+                              alt={match.teamA.name}
+                              className="w-8 h-8 rounded-xl object-cover bg-white border border-slate-200 shrink-0 shadow-2xs"
+                            />
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -742,11 +783,13 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                           </button>
                         </div>
                         <div className="font-mono font-black text-base text-slate-900 shrink-0">
-                          {selectedSport === 'football'
-                            ? '2 – 1'
-                            : selectedSport === 'table-tennis'
+                          {match.status === 'upcoming'
+                            ? 'VS'
+                            : selectedSport === 'football'
                               ? '2 – 1'
-                              : '18 – 12'}
+                              : selectedSport === 'table-tennis'
+                                ? '2 – 1'
+                                : '18 – 12'}
                         </div>
                         <div className="flex items-center gap-2.5 min-w-0 justify-end">
                           <button
@@ -762,23 +805,47 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
                           >
                             {match.teamB.name}
                           </button>
-                          <span
-                            className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: match.teamB.colorCode || '#2563EB' }}
-                          >
-                            {match.teamB.name}
-                          </span>
+                          {String(match.id || '').startsWith('tbd-') ? (
+                            <span
+                              className="w-8 h-8 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: match.teamB.colorCode || '#059669' }}
+                            >
+                              {match.teamB.name}
+                            </span>
+                          ) : (
+                            <img
+                              src={`${((import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'http://localhost:5005' : 'https://rpl-api-w3x1.onrender.com')).replace(/\/+$/, '').replace(/\/api$/, '')}/team-logos/${encodeURIComponent(String(match.teamB.name || '').toLowerCase() === "nandu's nawabs" ? 'Natkhat Nandus.png' : `${match.teamB.name}.png`)}`}
+                              alt={match.teamB.name}
+                              className="w-8 h-8 rounded-xl object-cover bg-white border border-slate-200 shrink-0 shadow-2xs"
+                            />
+                          )}
                         </div>
                       </div>
                       <div className="text-xs font-semibold text-slate-500 flex items-center justify-between">
                         <span>
-                          {selectedSport === 'football'
-                            ? "2nd Half • 32'"
-                            : selectedSport === 'table-tennis'
-                              ? 'Sets: 11-8, 9-11, 11-6'
-                              : 'Board 5 of 8'}
+                          {match.status === 'upcoming'
+                            ? match.scheduledAt
+                              ? new Date(match.scheduledAt).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : 'Time TBA'
+                            : selectedSport === 'football'
+                              ? "2nd Half • 32'"
+                              : selectedSport === 'table-tennis'
+                                ? 'Sets: 11-8, 9-11, 11-6'
+                                : 'Board 5 of 8'}
                         </span>
-                        <span>{match.resultSummary || 'In Progress'}</span>
+                        <span>
+                          {match.resultSummary ||
+                            (match.status === 'upcoming'
+                              ? 'Upcoming'
+                              : match.status === 'completed'
+                                ? 'Completed'
+                                : 'In Progress')}
+                        </span>
                       </div>
                     </div>
                   )
@@ -1060,6 +1127,15 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
           onComplete={() => setShowWicketAnimation(false)}
         />
       )}
+
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        aria-label="Scroll to top"
+        className="fixed bottom-16 right-4 sm:right-6 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-slate-700 shadow-lg text-xs font-extrabold cursor-pointer transition-all"
+      >
+        ↑ Top
+      </button>
     </div>
   );
 };

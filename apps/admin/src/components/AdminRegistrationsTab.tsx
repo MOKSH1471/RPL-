@@ -354,8 +354,10 @@ export function AdminRegistrationsTab({
       if (!matchesTag) return false;
     }
 
-    // Consent filter
+    // Consent filter (players only — exclude spectators)
     if (consentFilter !== 'all') {
+      const isSpectator = Boolean(r.general_details?.isSpectator || r.general_details?.participantType === 'spectator' || r.general_details?.registrationType === 'spectator');
+      if (isSpectator) return false;
       const signed = Boolean(r.general_details?.consentAccepted);
       if (consentFilter === 'signed' && !signed) return false;
       if (consentFilter === 'pending' && signed) return false;
