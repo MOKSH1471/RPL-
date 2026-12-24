@@ -49,7 +49,10 @@ export const Footer: React.FC<FooterProps> = ({ onRegisterClick, onCheckPassClic
                 Live Stream
               </span>
               <FlipLink
-                className="text-slate-900 hover:text-red-600 transition-colors text-xl sm:text-2xl lg:text-[1.65rem] xl:text-3xl font-extrabold tracking-tight cursor-default"
+                href="https://www.youtube.com/live/0tTtJinwFgs"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-900 hover:text-red-600 transition-colors text-xl sm:text-2xl lg:text-[1.65rem] xl:text-3xl font-extrabold tracking-tight"
               >
                 YouTube Live
               </FlipLink>

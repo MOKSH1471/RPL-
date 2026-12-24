@@ -18,11 +18,12 @@ interface ConsentParticipant {
   consentAcceptedAt: string | null;
 }
 
-const API_BASE =
+const RAW_API_BASE =
   (import.meta as any).env?.VITE_API_URL ||
   (typeof window !== 'undefined' && window.location.hostname === 'localhost'
     ? 'http://localhost:5005'
     : 'https://rpl-api-w3x1.onrender.com');
+const API_BASE = RAW_API_BASE.replace(/\/+$/, '').replace(/\/api$/, '');
 
 export const ConsentPage: React.FC<ConsentPageProps> = ({
   onBackToHome,
