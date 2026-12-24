@@ -569,7 +569,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       const isFemaleBowler = ['female', 'f'].includes((bowlerPlayer?.gender || '').toLowerCase());
       const isMaleToFemale = !isFemaleBowler && isFemaleStriker;
       const runMultiplier = isBatTouch
-        ? 1
+        ? overType === 'super'
+          ? 2
+          : 1
         : overType === 'super' || isMaleToFemale
         ? 2
         : overType === 'female' && !isFemaleStriker
@@ -577,7 +579,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         : 1;
       const effectiveRunsOffBat = runsOffBat * runMultiplier;
       const effectiveExtraRuns = extraRuns * runMultiplier;
-      const m2fBatTouch = isFemaleStriker && !isBatTouch && runsOffBat > 0 ? 1 : 0;
+      const m2fBatTouch = isFemaleStriker && !isBatTouch && runsOffBat > 0 && runsOffBat < 4 ? (overType === 'super' ? 2 : 1) : 0;
       const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns + m2fBatTouch;
 
       // Factual delivery log description
@@ -660,8 +662,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
       // Extras Breakdown
       inn.extras = { ...inn.extras };
-      const hasBonusDoubling = !isBatTouch && (overType === 'super' || isMaleToFemale);
-      const maleToFemaleBatTouchBonus = isFemaleStriker && !isBatTouch && runsOffBat > 0 ? 1 : 0;
+      const hasBonusDoubling = overType === 'super' || (!isBatTouch && isMaleToFemale);
+      const maleToFemaleBatTouchBonus = isFemaleStriker && !isBatTouch && runsOffBat > 0 && runsOffBat < 4 ? (overType === 'super' ? 2 : 1) : 0;
       const superOverBatBonus = (hasBonusDoubling ? runsOffBat : 0) + maleToFemaleBatTouchBonus;
       const superOverBonusDelta = superOverBatBonus + (overType === 'super' ? (ballEvent.specialOverAdjustment || 0) : 0);
       if (extraType === 'wide') inn.extras.wides += effectiveExtraRuns;

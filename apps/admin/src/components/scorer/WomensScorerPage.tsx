@@ -209,7 +209,12 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
       const ovType = inn.specialOvers?.[ovNum] === 'super' ? 'super' : 'normal';
 
       const baseBatRuns = isBatTouch ? batTouchRanRuns : runsOffBat;
-      const batTouchBonus = !isExtra && (isBatTouch || runsOffBat > 0) ? 1 : 0;
+      const batTouchBonus =
+      !isExtra && (isBatTouch || (runsOffBat > 0 && runsOffBat < 4))
+        ? ovType === 'super'
+          ? 2
+          : 1
+        : 0;
       const superMultiplier = ovType === 'super' ? 2 : 1;
       const effectiveBatRuns = baseBatRuns * superMultiplier;
       const superDoubleBonus = ovType === 'super' ? baseBatRuns : 0;
@@ -425,6 +430,7 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
       }
       inn.currentOverBalls = reconstructedOver;
       inn.isCompleted = false;
+      if (last.bowlerId) inn.activeBowlerId = last.bowlerId;
 
       // Revert extras & bonus
       const bonusDelta = last.bonusRuns || 0;
