@@ -31,9 +31,22 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ standings, match
       ) : (
         <div className="space-y-4">
           {(() => {
+            const groupByTeamId = new Map<string, string>();
+            for (const m of matches || []) {
+              if (m?.teamA?.id && (m.teamA.groupName || m.teamA.group_name)) {
+                groupByTeamId.set(m.teamA.id, m.teamA.groupName || m.teamA.group_name);
+              }
+              if (m?.teamB?.id && (m.teamB.groupName || m.teamB.group_name)) {
+                groupByTeamId.set(m.teamB.id, m.teamB.groupName || m.teamB.group_name);
+              }
+            }
             const groups = new Map<string, TeamStanding[]>();
             for (const t of standings) {
-              const g = (t as any).groupName || (t as any).group_name || 'All Teams';
+              const g =
+                (t as any).groupName ||
+                (t as any).group_name ||
+                groupByTeamId.get(t.teamId) ||
+                'All Teams';
               if (!groups.has(g)) groups.set(g, []);
               groups.get(g)!.push(t);
             }

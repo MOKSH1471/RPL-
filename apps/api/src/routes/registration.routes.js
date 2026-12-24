@@ -643,11 +643,12 @@ router.get('/consent/lookup', async (req, res) => {
       return age > 0 && age < 120 ? String(age) : '';
     };
 
-    // Look up team assignments by registration ID
-    let teamByPlayerId = new Map();
+    // Look up team assignments by registration ID with gender-aware priority:
+    // kaccha_pakka (4) > (female: womens 3 > main 2 | male: main 3 > womens 2) > football/other (1)
+    let teamsByPlayerId = new Map();
     try {
       const [teamRows] = await db.query(
-        `SELECT name, players FROM ${RPL_DB}.rpl_cricket_teams`
+        `SELECT name, sport_id, league, players FROM ${RPL_DB}.rpl_cricket_teams`
       );
       for (const tr of teamRows || []) {
         let squad = [];
@@ -658,12 +659,31 @@ router.get('/consent/lookup', async (req, res) => {
         }
         for (const p of squad) {
           const pid = p?.id || p?.registrationId || p?.playerId;
-          if (pid) teamByPlayerId.set(String(pid), tr.name);
+          if (!pid) continue;
+          const key = String(pid);
+          if (!teamsByPlayerId.has(key)) teamsByPlayerId.set(key, []);
+          teamsByPlayerId.get(key).push({
+            name: tr.name,
+            sportId: String(tr.sport_id || 'cricket').toLowerCase(),
+            league: String(tr.league || '').toLowerCase(),
+          });
         }
       }
     } catch {
       // non-fatal
     }
+    const pickBestTeam = (pid, gender) => {
+      const list = teamsByPlayerId.get(String(pid)) || [];
+      if (!list.length) return '';
+      const isFemale = ['female', 'f'].includes(String(gender || '').toLowerCase());
+      const score = (t) => {
+        if (t.sportId === 'cricket' && t.league.includes('kac')) return 4;
+        if (t.sportId === 'cricket' && t.league.includes('women')) return isFemale ? 3 : 2;
+        if (t.sportId === 'cricket') return isFemale ? 2 : 3;
+        return 1;
+      };
+      return [...list].sort((a, b) => score(b) - score(a))[0].name;
+    };
 
     const getCardNo = (r) => {
       const gen = typeof r.general_details === 'string'
@@ -701,7 +721,20 @@ router.get('/consent/lookup', async (req, res) => {
       // non-fatal if card_db schema differs
     }
 
-    const participants = rows.map((r) => {
+    const playerRows = rows.filter((r) => {
+      const gen = typeof r.general_details === 'string'
+        ? JSON.parse(r.general_details || '{}')
+        : (r.general_details || {});
+      const type = String(gen.registrationType || gen.participantType || '').toLowerCase();
+      return !gen.isSpectator && type !== 'spectator';
+    });
+    if (!playerRows.length) {
+      return res.status(403).json({
+        error: 'This consent form is for players only. Spectators do not need to submit it.',
+      });
+    }
+
+    const participants = playerRows.map((r) => {
       const gen = typeof r.general_details === 'string'
         ? JSON.parse(r.general_details || '{}')
         : (r.general_details || {});
@@ -718,7 +751,7 @@ router.get('/consent/lookup', async (req, res) => {
         centre: gen.centre || '',
         age: cd.age || gen.age || computedAge || '',
         residingAt: cd.residingAt || gen.address || cardAddr || '',
-        teamName: cd.teamName || gen.teamName || gen.team || teamByPlayerId.get(String(r.id)) || '',
+        teamName: cd.teamName || gen.teamName || gen.team || pickBestTeam(r.id, gen.gender) || '',
         emergencyContact: cd.emergencyContact || '',
         guardianName: cd.guardianName || '',
         guardianMobile: cd.guardianMobile || '',

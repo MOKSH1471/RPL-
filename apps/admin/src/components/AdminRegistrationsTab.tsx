@@ -17,6 +17,7 @@ import {
   Building2,
   Calendar,
   Printer,
+  FileText,
   Archive,
   Download,
   Ticket,
@@ -1292,6 +1293,72 @@ export function AdminRegistrationsTab({
                           >
                             <Printer className="w-4 h-4" />
                           </button>
+
+                          {/* Print / Download Signed Consent Form (Annexure B) */}
+                          {Boolean(player.general_details?.consentAccepted) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const gen: any = player.general_details || {};
+                                const cd: any = gen.consentDetails || {};
+                                const name = String(player.full_name || '').trim();
+                                const age = cd.age || gen.age || '____';
+                                const addr = cd.residingAt || gen.address || '________________';
+                                const team = cd.teamName || gen.teamName || '________________';
+                                const ec = cd.emergencyContact || '________________';
+                                const dt = gen.consentAcceptedAt
+                                  ? new Date(gen.consentAcceptedAt).toLocaleDateString('en-IN')
+                                  : new Date().toLocaleDateString('en-IN');
+                                const gName = cd.guardianName || '';
+                                const gMob = cd.guardianMobile || '';
+                                const esc = (s: any) =>
+                                  String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                                const win = window.open('', '_blank', 'width=820,height=900');
+                                if (!win) return;
+                                win.document.write(`<!doctype html><html><head><title>Consent Form - ${esc(name)}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #111; max-width: 720px; margin: 32px auto; padding: 0 24px; line-height: 1.55; font-size: 13px; }
+  h1 { text-align: center; font-size: 15px; margin: 0 0 4px; letter-spacing: 0.04em; }
+  h2 { text-align: center; font-size: 15px; margin: 0 0 6px; }
+  .sub { text-align: center; font-style: italic; font-size: 12px; color: #444; margin: 0 0 18px; }
+  ol { padding-left: 20px; }
+  li { margin-bottom: 8px; }
+  .meta { margin-top: 20px; padding-top: 12px; border-top: 1px solid #ddd; }
+  .guardian { margin-top: 18px; padding-top: 12px; border-top: 1px solid #ddd; }
+  .accepted { margin-top: 18px; padding: 10px 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; font-weight: bold; color: #065f46; font-size: 12px; }
+</style></head><body>
+  <h1>ANNEXURE B</h1>
+  <h2>Participant Declaration, Assumption of Risk, Waiver and Release</h2>
+  <p class="sub">(To be signed by every Participant before taking part, and by a parent / guardian if the Participant is below 18 years)</p>
+  <p>I, <strong>${esc(name)}</strong>, aged <strong>${esc(age)}</strong> years, residing at <strong>${esc(addr)}</strong>, a member of the team <strong>${esc(team)}</strong>, wish to take part in the tournament <strong>RPL Season 9</strong> (the &ldquo;Tournament&rdquo;) organised by <strong>RPL Events</strong> (the &ldquo;Organiser&rdquo;) at the premises of <strong>SHRIMAD RAJCHANDRA AATMA TATVA RESEARCH CENTRE</strong> (the &ldquo;Venue Provider&rdquo;).</p>
+  <p><strong>I declare and agree as follows:</strong></p>
+  <ol>
+    <li>I understand that the Tournament is organised solely by the Organiser, and that the Venue Provider has only provided its premises on a licence basis and is not an organiser, sponsor or partner of the Tournament.</li>
+    <li>I am physically and medically fit to play cricket. I have no medical condition that makes it unsafe for me to participate, and I have disclosed any relevant condition to the Organiser.</li>
+    <li>I understand that cricket involves risks, including injury from the ball, bat, collisions, falls, heat and weather, and I voluntarily accept these risks.</li>
+    <li>I shall follow the rules of the Tournament and of the Venue Provider, use appropriate protective equipment, and behave in a disciplined manner.</li>
+    <li>I release and discharge the Venue Provider, its trustees, office bearers and staff from all claims for any injury, illness, death, or loss of or damage to my belongings arising from my participation or presence at the premises. Any claim I may have in connection with the Tournament shall be made only against the Organiser.</li>
+    <li>I consent to receiving first aid or emergency medical treatment if required, at my own cost or under the Organiser's insurance, as applicable.</li>
+    <li>I shall be responsible for any damage caused by me to the premises of the Venue Provider.</li>
+  </ol>
+  <div class="meta">
+    <p><strong>Participant:</strong> ${esc(name)} &nbsp;&nbsp;&nbsp; <strong>Date:</strong> ${esc(dt)}</p>
+    <p><strong>Emergency contact (name &amp; mobile):</strong> ${esc(ec)}</p>
+  </div>
+  ${gName || gMob ? `<div class="guardian"><p><strong>Parent / Guardian Consent (for Participants below 18 years)</strong></p><p>I, <strong>${esc(gName)}</strong>, being the parent / guardian of the above Participant, have read this declaration, consent to his / her participation and agree to its terms on his / her behalf and on my own behalf.</p><p><strong>Parent / Guardian Mobile:</strong> ${esc(gMob)} &nbsp;&nbsp;&nbsp; <strong>Date:</strong> ${esc(dt)}</p></div>` : ''}
+  <div class="accepted">&#10003; Electronically accepted &amp; recorded on ${esc(gen.consentAcceptedAt ? new Date(gen.consentAcceptedAt).toLocaleString('en-IN') : dt)}</div>
+</body></html>`);
+                                win.document.close();
+                                win.focus();
+                                setTimeout(() => win.print(), 250);
+                              }}
+                              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors"
+                              title="Download / Print Signed Consent Form (Annexure B)"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </button>
+                          )}
 
                           {/* Archive / Unarchive Toggle Button (Eye Icon) */}
                           <button

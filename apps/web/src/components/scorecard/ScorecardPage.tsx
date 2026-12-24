@@ -443,7 +443,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
               League:
             </span>
             {[
-              { id: 'all', label: 'All Leagues' },
+              ...(activeTab === 'table' ? [] : [{ id: 'all', label: 'All Leagues' }]),
               { id: 'main', label: 'Main Cricket' },
               { id: 'womens', label: "Women's Cricket" },
               { id: 'kaccha-pakka', label: 'Kaccha-Pakka' },
@@ -486,7 +486,10 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
 
           <button
             type="button"
-            onClick={() => setActiveTab('table')}
+            onClick={() => {
+              setActiveTab('table');
+              if (selectedLeague === 'all') setSelectedLeague('main');
+            }}
             className={`py-1.5 sm:py-2 px-1 rounded-lg text-xs sm:text-sm font-bold tracking-tight transition-all cursor-pointer text-center truncate ${
               activeTab === 'table'
                 ? 'bg-white text-slate-900 shadow-2xs'
