@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CricketMatch, InningsState, BallEvent } from '@/types';
 import { formatOvers, calculateRunRate, calculateRequiredRunRate } from '@/lib/cricketData';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Users } from 'lucide-react';
+import { PlayingSquadModal } from './PlayingSquadModal';
 
 interface MatchCardProps {
   match: CricketMatch;
@@ -13,7 +14,69 @@ const shortPlayerName = (n: string) => {
   return p.length >= 3 ? `${p[0]} ${p[p.length - 1]}` : n;
 };
 
+const RAW_API_BASE =
+  (import.meta as any).env?.VITE_API_URL ||
+  (typeof window !== 'undefined' && window.location.hostname === 'localhost'
+    ? 'http://localhost:5005'
+    : 'https://rpl-api-w3x1.onrender.com');
+const API_BASE = RAW_API_BASE.replace(/\/+$/, '').replace(/\/api$/, '');
+
+const TEAM_LOGO_ALIASES: Record<string, string> = {
+  "bachchan's blasters": "Bachan's Blasters.png",
+  "cute chotta chetans": "Cute Chotta Cehtans.png",
+  "fabulous falgunis": "Faboulous Falgunis.png",
+};
+
+const getLocalLogoByName = (name?: string): string | null => {
+  if (!name) return null;
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  const file = TEAM_LOGO_ALIASES[trimmed.toLowerCase()] || `${trimmed}.png`;
+  return `${API_BASE}/team-logos/${encodeURIComponent(file)}`;
+};
+
+const resolveLogoUrl = (url?: string | null, teamName?: string): string | null => {
+  if (!url) return getLocalLogoByName(teamName);
+  const trimmed = String(url).trim();
+  if (!trimmed || trimmed.includes('drive.google.com')) return getLocalLogoByName(teamName);
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/')) return `${API_BASE}${trimmed}`;
+  return getLocalLogoByName(teamName);
+};
+
+const TeamEmblem: React.FC<{ color?: string; shortName?: string; logoUrl?: string | null }> = ({
+  color,
+  shortName,
+  logoUrl,
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = resolveLogoUrl(logoUrl, shortName);
+  const safeColor = color || '#D97706';
+  const safeText = (shortName || 'TM').slice(0, 2).toUpperCase();
+
+  if (src && !imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={shortName || 'Team'}
+        onError={() => setImgFailed(true)}
+        className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl object-cover bg-white shrink-0 shadow-2xs border border-slate-200"
+      />
+    );
+  }
+
+  return (
+    <div
+      className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center text-white text-[11px] sm:text-xs font-black shrink-0 shadow-2xs border border-black/10"
+      style={{ backgroundColor: safeColor }}
+    >
+      {safeText}
+    </div>
+  );
+};
+
 export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
+  const [showPlaying9, setShowPlaying9] = useState(false);
   const innings1 = match.innings1;
   const innings2 = match.innings2;
 
@@ -116,19 +179,10 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
     }
   };
 
-  // Team Emblem: clean squircle with team color & initials
-  const renderTeamEmblem = (color?: string, shortName?: string) => {
-    const safeColor = color || '#D97706';
-    const safeText = (shortName || 'TM').slice(0, 2).toUpperCase();
-    return (
-      <div
-        className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center text-white text-[11px] sm:text-xs font-black shrink-0 shadow-2xs border border-black/10"
-        style={{ backgroundColor: safeColor }}
-      >
-        {safeText}
-      </div>
-    );
-  };
+  // Team Emblem: logo image with colored initials fallback
+  const renderTeamEmblem = (color?: string, shortName?: string, logoUrl?: string | null) => (
+    <TeamEmblem color={color} shortName={shortName} logoUrl={logoUrl} />
+  );
 
   // Ball token renderer with clean sports palette
   const renderBallToken = (b: BallEvent, idx: number) => {
@@ -216,7 +270,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
         {/* Team 1 */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-            {renderTeamEmblem(team1.colorCode, team1.name)}
+            {renderTeamEmblem(team1.colorCode, team1.name, (team1 as any).logoUrl || (team1 as any).logo)}
             <div className="flex items-center space-x-1.5 truncate">
               <button
                 type="button"
@@ -248,7 +302,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
         {/* Team 2 */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-            {renderTeamEmblem(team2.colorCode, team2.name)}
+            {renderTeamEmblem(team2.colorCode, team2.name, (team2 as any).logoUrl || (team2 as any).logo)}
             <div className="flex items-center space-x-1.5 truncate">
               <button
                 type="button"
@@ -369,6 +423,19 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
           })()}
         </div>
         <div className="shrink-0 flex items-center space-x-3">
+          {match.status === 'live' && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowPlaying9(true);
+              }}
+              className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition-colors text-xs cursor-pointer"
+            >
+              <Users className="w-3 h-3" />
+              <span>Playing 9</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
@@ -386,6 +453,9 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
           </span>
         </div>
       </div>
+      {showPlaying9 && (
+        <PlayingSquadModal match={match} onClose={() => setShowPlaying9(false)} />
+      )}
     </div>
   );
 };

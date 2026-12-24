@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 
 interface InningsTimerBarProps {
   limitMinutes: number;
@@ -7,32 +7,63 @@ interface InningsTimerBarProps {
   isCompleted?: boolean;
 }
 
+interface PersistedTimerState {
+  paused: boolean;
+  pausedAccumMs: number;
+  pausedAt: number | null;
+}
+
+const readPersistedState = (key: string | null): PersistedTimerState => {
+  if (!key) return { paused: false, pausedAccumMs: 0, pausedAt: null };
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return { paused: false, pausedAccumMs: 0, pausedAt: null };
+    const parsed = JSON.parse(raw);
+    return {
+      paused: Boolean(parsed?.paused),
+      pausedAccumMs: Number(parsed?.pausedAccumMs) || 0,
+      pausedAt: parsed?.pausedAt ? Number(parsed.pausedAt) : null,
+    };
+  } catch {
+    return { paused: false, pausedAccumMs: 0, pausedAt: null };
+  }
+};
+
 export const InningsTimerBar: React.FC<InningsTimerBarProps> = ({
   limitMinutes,
   inningsNumber,
   startedAt,
   isCompleted = false,
 }) => {
+  const storageKey = startedAt ? `rpl_innings_timer_${inningsNumber}_${startedAt}` : null;
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
-  const [paused, setPaused] = useState(false);
-  const [pausedAccumMs, setPausedAccumMs] = useState(0);
-  const pausedAtRef = useRef<number | null>(null);
+  const [timerState, setTimerState] = useState<PersistedTimerState>(() => readPersistedState(storageKey));
 
   useEffect(() => {
-    setPaused(false);
-    setPausedAccumMs(0);
-    pausedAtRef.current = null;
-  }, [inningsNumber, startedAt]);
+    setTimerState(readPersistedState(storageKey));
+    setNowTs(Date.now());
+  }, [storageKey]);
 
   useEffect(() => {
+    if (!storageKey) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(timerState));
+    } catch {
+      // ignore storage errors
+    }
+  }, [storageKey, timerState]);
+
+  useEffect(() => {
+    if (timerState.paused) return;
     const id = setInterval(() => {
-      if (!paused) setNowTs(Date.now());
+      setNowTs(Date.now());
     }, 1000);
     return () => clearInterval(id);
-  }, [paused]);
+  }, [timerState.paused]);
 
   const limitMs = limitMinutes * 60 * 1000;
-  const elapsedMs = startedAt ? Math.max(0, nowTs - startedAt - pausedAccumMs) : 0;
+  const effectiveNow = timerState.paused && timerState.pausedAt ? timerState.pausedAt : nowTs;
+  const elapsedMs = startedAt ? Math.max(0, effectiveNow - startedAt - timerState.pausedAccumMs) : 0;
   const diffMs = limitMs - elapsedMs;
   const isOver = diffMs < 0;
   const absSec = Math.floor(Math.abs(diffMs) / 1000);
@@ -54,7 +85,7 @@ export const InningsTimerBar: React.FC<InningsTimerBarProps> = ({
               ? 'bg-slate-300'
               : isOver
               ? 'bg-rose-500 animate-pulse'
-              : paused
+              : timerState.paused
               ? 'bg-amber-400'
               : 'bg-emerald-500'
           }`}
@@ -79,20 +110,27 @@ export const InningsTimerBar: React.FC<InningsTimerBarProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (paused) {
-                if (pausedAtRef.current) {
-                  setPausedAccumMs((a) => a + (Date.now() - pausedAtRef.current!));
+              const now = Date.now();
+              setNowTs(now);
+              setTimerState((prev) => {
+                if (prev.paused) {
+                  const extraPaused = prev.pausedAt ? Math.max(0, now - prev.pausedAt) : 0;
+                  return {
+                    paused: false,
+                    pausedAccumMs: prev.pausedAccumMs + extraPaused,
+                    pausedAt: null,
+                  };
                 }
-                pausedAtRef.current = null;
-                setPaused(false);
-              } else {
-                pausedAtRef.current = Date.now();
-                setPaused(true);
-              }
+                return {
+                  paused: true,
+                  pausedAccumMs: prev.pausedAccumMs,
+                  pausedAt: now,
+                };
+              });
             }}
             className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer"
           >
-            {paused ? 'Resume' : 'Pause'}
+            {timerState.paused ? 'Resume' : 'Pause'}
           </button>
         )}
       </div>

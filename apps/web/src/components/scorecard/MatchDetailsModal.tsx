@@ -150,8 +150,20 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
         {/* ── Match Summary & Rates Bar ── */}
         <div className="p-3 sm:p-4 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
           <div className="space-y-0.5 min-w-0">
-
-            <div className="text-xs sm:text-sm font-bold text-slate-900">
+            {innings && (
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                  {battingTeam.shortName || battingTeam.name}
+                </span>
+                <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 font-mono leading-none">
+                  {innings.totalRuns}-{innings.totalWickets}
+                </span>
+                <span className="text-sm sm:text-base font-bold text-slate-500 font-mono">
+                  ({formatOvers(innings.legalBallsBowled)})
+                </span>
+              </div>
+            )}
+            <div className="text-xs sm:text-sm font-bold text-slate-700">
               {match.resultSummary || (match.target ? `Target: ${match.target} runs` : 'Match in progress')}
             </div>
           </div>
@@ -175,7 +187,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
         </div>
 
         {/* ── Innings Tab Selector ── */}
-        <div className="flex items-center space-x-1.5 p-2 sm:p-3 bg-slate-50/70 border-b border-slate-100 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap items-center gap-1.5 p-2 sm:p-3 bg-slate-50/70 border-b border-slate-100">
           <button
             type="button"
             onClick={() => setSelectedInningsNum(1)}

@@ -631,15 +631,98 @@ router.get('/consent/lookup', async (req, res) => {
     if (!rows.length) {
       return res.status(404).json({ error: 'No active registration found for this mobile number.' });
     }
+
+    const calcAgeFromDob = (dobVal) => {
+      if (!dobVal) return '';
+      const d = new Date(dobVal);
+      if (Number.isNaN(d.getTime())) return '';
+      const today = new Date();
+      let age = today.getFullYear() - d.getFullYear();
+      const m = today.getMonth() - d.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age -= 1;
+      return age > 0 && age < 120 ? String(age) : '';
+    };
+
+    // Look up team assignments by registration ID
+    let teamByPlayerId = new Map();
+    try {
+      const [teamRows] = await db.query(
+        `SELECT name, players FROM ${RPL_DB}.rpl_cricket_teams`
+      );
+      for (const tr of teamRows || []) {
+        let squad = [];
+        try {
+          squad = typeof tr.players === 'string' ? JSON.parse(tr.players || '[]') : (tr.players || []);
+        } catch {
+          squad = [];
+        }
+        for (const p of squad) {
+          const pid = p?.id || p?.registrationId || p?.playerId;
+          if (pid) teamByPlayerId.set(String(pid), tr.name);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+
+    const getCardNo = (r) => {
+      const gen = typeof r.general_details === 'string'
+        ? JSON.parse(r.general_details || '{}')
+        : (r.general_details || {});
+      return String(gen.cardno || gen.cardNumber || gen.card_no || gen.card_number || '').trim();
+    };
+    // Look up card DOB from AASHRAY_DB.card_db by cardno or mobile
+    const cardMap = new Map();
+    const cardNos = [...new Set(rows.map(getCardNo).filter(Boolean))];
+    try {
+      if (cardNos.length > 0) {
+        const placeholders = cardNos.map(() => '?').join(',');
+        const [cardRows] = await db.query(
+          `SELECT cardno, DATE_FORMAT(dob, '%Y-%m-%d') as dob, address, mobno
+           FROM ${AASHRAY_DB}.card_db
+           WHERE cardno IN (${placeholders})`,
+          cardNos
+        );
+        for (const c of cardRows || []) {
+          cardMap.set(String(c.cardno).trim(), c);
+        }
+      }
+      // Fallback lookup by 10-digit mobile if cardno wasn't in general_details
+      const [mobRows] = await db.query(
+        `SELECT cardno, DATE_FORMAT(dob, '%Y-%m-%d') as dob, address, mobno
+         FROM ${AASHRAY_DB}.card_db
+         WHERE RIGHT(REGEXP_REPLACE(mobno, '[^0-9]', ''), 10) = ?`,
+        [digits]
+      );
+      if (mobRows?.length) {
+        cardMap.set(`mob:${digits}`, mobRows[0]);
+      }
+    } catch {
+      // non-fatal if card_db schema differs
+    }
+
     const participants = rows.map((r) => {
       const gen = typeof r.general_details === 'string'
         ? JSON.parse(r.general_details || '{}')
         : (r.general_details || {});
+      const tags = Array.isArray(gen.tags) ? gen.tags : [];
+      const isKachha = tags.some((t) => /kac?h+a/i.test(String(t || '')));
+      const cd = gen.consentDetails || {};
+      const card = cardMap.get(getCardNo(r)) || cardMap.get(`mob:${digits}`) || {};
+      const computedAge = calcAgeFromDob(gen.dob || card.dob);
+      const cardAddr = card.address || '';
       return {
         id: r.id,
         fullName: r.full_name,
         mobile: r.mobile,
         centre: gen.centre || '',
+        age: cd.age || gen.age || computedAge || '',
+        residingAt: cd.residingAt || gen.address || cardAddr || '',
+        teamName: cd.teamName || gen.teamName || gen.team || teamByPlayerId.get(String(r.id)) || '',
+        emergencyContact: cd.emergencyContact || '',
+        guardianName: cd.guardianName || '',
+        guardianMobile: cd.guardianMobile || '',
+        isKachha,
         paymentStatus: r.payment_status,
         consentAccepted: Boolean(gen.consentAccepted),
         consentAcceptedAt: gen.consentAcceptedAt || null,
@@ -655,7 +738,16 @@ router.get('/consent/lookup', async (req, res) => {
 // POST /api/consent (Record participant consent regardless of payment status)
 router.post('/consent', async (req, res) => {
   try {
-    const { registrationId, accepted } = req.body || {};
+    const {
+      registrationId,
+      accepted,
+      age,
+      residingAt,
+      teamName,
+      emergencyContact,
+      guardianName,
+      guardianMobile,
+    } = req.body || {};
     if (!registrationId || accepted !== true) {
       return res.status(400).json({ error: 'Registration ID and consent acceptance are required.' });
     }
@@ -675,6 +767,14 @@ router.post('/consent', async (req, res) => {
     const consentAcceptedAt = new Date().toISOString();
     gen.consentAccepted = true;
     gen.consentAcceptedAt = consentAcceptedAt;
+    gen.consentDetails = {
+      age: age ? String(age).trim() : '',
+      residingAt: residingAt ? String(residingAt).trim() : '',
+      teamName: teamName ? String(teamName).trim() : '',
+      emergencyContact: emergencyContact ? String(emergencyContact).trim() : '',
+      guardianName: guardianName ? String(guardianName).trim() : '',
+      guardianMobile: guardianMobile ? String(guardianMobile).trim() : '',
+    };
     await db.query(
       `UPDATE ${RPL_DB}.rpl_registrations
        SET general_details = ?
