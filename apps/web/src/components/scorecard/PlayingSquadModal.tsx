@@ -108,7 +108,7 @@ const TeamLogoImg: React.FC<{ team: CricketTeam; className?: string }> = ({
   return (
     <div
       className={`${className} rounded-2xl flex items-center justify-center text-white text-2xl font-black shadow-2xl border-2 border-white/50 shrink-0`}
-      style={{ backgroundColor: (team as any).colorCode || team.color || '#D97706' }}
+      style={{ backgroundColor: team.colorCode || (team as any).color || '#D97706' }}
     >
       {(team.shortName || team.name || 'TM').slice(0, 2).toUpperCase()}
     </div>
@@ -168,7 +168,7 @@ export const PlayingSquadModal: React.FC<PlayingSquadModalProps> = ({ match, onC
   const teamB = match.teamB;
   const selectedTeam = activeTeam === 'A' ? teamA : teamB;
   const players: CricketPlayer[] = (selectedTeam?.players || []).slice(0, 11);
-  const teamColor = (selectedTeam as any)?.colorCode || selectedTeam?.color;
+  const teamColor = selectedTeam?.colorCode || (selectedTeam as any)?.color;
 
   return createPortal(
     <div
