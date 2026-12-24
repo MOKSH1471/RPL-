@@ -14,6 +14,7 @@ import { ChangeBowlerModal } from './ChangeBowlerModal';
 import { ChangeBatsmanModal } from './ChangeBatsmanModal';
 import { MatchScorecardView } from './MatchScorecardView';
 import { OverTimeline } from './OverTimeline';
+import { InningsTimerBar } from './InningsTimerBar';
 import { ArrowLeft, AlertTriangle, RotateCcw, Trophy } from 'lucide-react';
 
 interface WomensScorerPageProps {
@@ -201,6 +202,9 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
     setMatch((prev) => {
       const k = prev.currentInningsNumber === 1 ? 'innings1' : 'innings2';
       const inn: InningsState = { ...prev[k]! };
+      if (!(inn as any).startedAt) {
+        (inn as any).startedAt = Date.now();
+      }
       const ovNum = Math.floor(inn.legalBallsBowled / 6);
       const ovType = inn.specialOvers?.[ovNum] === 'super' ? 'super' : 'normal';
 
@@ -595,6 +599,13 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
           onOpenNewMatchModal={() => {}}
           onSwitchInnings={handleSwitchInnings}
           onManualEndMatch={handleManualEndMatch}
+        />
+
+        <InningsTimerBar
+          limitMinutes={15}
+          inningsNumber={match.currentInningsNumber}
+          startedAt={(currentInnings as any).startedAt}
+          isCompleted={currentInnings.isCompleted}
         />
 
         {match.status === 'completed' && (

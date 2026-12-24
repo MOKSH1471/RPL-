@@ -60,6 +60,8 @@ import {
 } from '@/lib/season9Rules';
 import { MatchActionLogEntry } from '@/types/cricket';
 import { WomensScorerPage } from './WomensScorerPage';
+import { InningsTimerBar } from './InningsTimerBar';
+// import { KacchaPakkaScorerPage } from './KacchaPakkaScorerPage'; // Re-enable when revisiting Kaccha-Pakka scoring
 
 function appendActionLog(
   prev: CricketMatch,
@@ -813,6 +815,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       inn.bowlers = updatedBowlers;
 
       // 4. Over timeline & Ball history
+      if (!(inn as any).startedAt) (inn as any).startedAt = Date.now();
       inn.balls = [ballEvent, ...inn.balls];
       inn.currentOverBalls = [...inn.currentOverBalls, ballEvent];
 
@@ -1530,7 +1533,17 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
             isScorecardAdmin={isScorecardAdmin}
           />
         )}
-        {viewMode === 'scoring' && !(match.teamA?.league === 'womens' || match.teamB?.league === 'womens' || (match as any).league === 'womens') && (
+        {/* Kaccha-Pakka custom scorer temporarily disabled — will revisit later
+        {viewMode === 'scoring' && (match.teamA?.league === 'kaccha-pakka' || match.teamB?.league === 'kaccha-pakka' || (match as any).league === 'kaccha-pakka') && (
+          <KacchaPakkaScorerPage
+            initialMatch={match}
+            onBackToHub={() => setViewMode('hub')}
+            isScorecardAdmin={isScorecardAdmin}
+          />
+        )}
+        */}
+        {viewMode === 'scoring' &&
+          !(match.teamA?.league === 'womens' || match.teamB?.league === 'womens' || (match as any).league === 'womens') && (
           <>
             {/* Match Header with Live Scoreboard */}
             <ScorerHeader
@@ -1540,6 +1553,13 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               onSwitchInnings={handleSwitchInnings}
               onManualEndMatch={handleManualEndMatch}
               onCancelMatch={isScorecardAdmin ? undefined : handleCancelMatch}
+            />
+
+            <InningsTimerBar
+              limitMinutes={15}
+              inningsNumber={match.currentInningsNumber}
+              startedAt={(currentInnings as any).startedAt}
+              isCompleted={currentInnings.isCompleted}
             />
 
             {/* Match Completed Victory / Result Announcement Banner */}

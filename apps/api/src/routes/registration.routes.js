@@ -614,4 +614,84 @@ router.post('/register', async (req, res) => {
   }
 });
 
+// GET /api/consent/lookup?mobile=<10-digits> (All active registrations regardless of payment status)
+router.get('/consent/lookup', async (req, res) => {
+  try {
+    const digits = String(req.query.mobile || '').replace(/\D/g, '').slice(-10);
+    if (digits.length !== 10) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
+    }
+    const [rows] = await db.query(
+      `SELECT id, full_name, mobile, payment_status, general_details
+       FROM ${RPL_DB}.rpl_registrations
+       WHERE COALESCE(is_archived, 0) = 0
+         AND RIGHT(REGEXP_REPLACE(mobile, '[^0-9]', ''), 10) = ?`,
+      [digits]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ error: 'No active registration found for this mobile number.' });
+    }
+    const participants = rows.map((r) => {
+      const gen = typeof r.general_details === 'string'
+        ? JSON.parse(r.general_details || '{}')
+        : (r.general_details || {});
+      return {
+        id: r.id,
+        fullName: r.full_name,
+        mobile: r.mobile,
+        centre: gen.centre || '',
+        paymentStatus: r.payment_status,
+        consentAccepted: Boolean(gen.consentAccepted),
+        consentAcceptedAt: gen.consentAcceptedAt || null,
+      };
+    });
+    res.json({ success: true, participants });
+  } catch (error) {
+    logger.error(`Consent lookup error: ${error.message}`, { error });
+    res.status(500).json({ error: 'Failed to look up registration.' });
+  }
+});
+
+// POST /api/consent (Record participant consent regardless of payment status)
+router.post('/consent', async (req, res) => {
+  try {
+    const { registrationId, accepted } = req.body || {};
+    if (!registrationId || accepted !== true) {
+      return res.status(400).json({ error: 'Registration ID and consent acceptance are required.' });
+    }
+    const [rows] = await db.query(
+      `SELECT id, full_name, general_details
+       FROM ${RPL_DB}.rpl_registrations
+       WHERE id = ? AND COALESCE(is_archived, 0) = 0
+       LIMIT 1`,
+      [registrationId]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ error: 'Registration not found.' });
+    }
+    const gen = typeof rows[0].general_details === 'string'
+      ? JSON.parse(rows[0].general_details || '{}')
+      : (rows[0].general_details || {});
+    const consentAcceptedAt = new Date().toISOString();
+    gen.consentAccepted = true;
+    gen.consentAcceptedAt = consentAcceptedAt;
+    await db.query(
+      `UPDATE ${RPL_DB}.rpl_registrations
+       SET general_details = ?
+       WHERE id = ?`,
+      [JSON.stringify(gen), registrationId]
+    );
+    res.json({
+      success: true,
+      registrationId,
+      fullName: rows[0].full_name,
+      consentAccepted: true,
+      consentAcceptedAt,
+    });
+  } catch (error) {
+    logger.error(`Consent submit error: ${error.message}`, { error });
+    res.status(500).json({ error: 'Failed to record consent.' });
+  }
+});
+
 export default router;

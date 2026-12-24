@@ -188,6 +188,7 @@ export function AdminRegistrationsTab({
     initialFilterPreset?.regType && initialFilterPreset.regType !== 'all' ? [initialFilterPreset.regType] : []
   );
   const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const [consentFilter, setConsentFilter] = useState<'all' | 'signed' | 'pending'>('all');
   const [activeTagPopoverId, setActiveTagPopoverId] = useState<string | null>(null);
   const [customTagInput, setCustomTagInput] = useState('');
   const [savingTagId, setSavingTagId] = useState<string | null>(null);
@@ -350,6 +351,13 @@ export function AdminRegistrationsTab({
         return playerTags.some((t) => t.toLowerCase() === tf.toLowerCase());
       });
       if (!matchesTag) return false;
+    }
+
+    // Consent filter
+    if (consentFilter !== 'all') {
+      const signed = Boolean(r.general_details?.consentAccepted);
+      if (consentFilter === 'signed' && !signed) return false;
+      if (consentFilter === 'pending' && signed) return false;
     }
 
     return true;
@@ -670,17 +678,48 @@ export function AdminRegistrationsTab({
                 })),
               ]}
             />
+            <select
+              value={consentFilter}
+              onChange={(e) => {
+                setConsentFilter(e.target.value as 'all' | 'signed' | 'pending');
+                setCurrentPage(1);
+              }}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-amber-400 cursor-pointer"
+            >
+              <option value="all">Consent: All</option>
+              <option value="signed">Consent: Signed</option>
+              <option value="pending">Consent: Pending</option>
+            </select>
           </div>
 
         </div>
 
         {/* Counter Badge & Quick Export */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100">
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span>
               Showing <strong className="text-slate-900 font-bold">{filtered.length}</strong> matching participants
             </span>
-            {(searchTerm || statusFilter.length > 0 || sportFilter.length > 0 || accFilter.length > 0 || regTypeFilter.length > 0 || jerseyFilter.length > 0 || tagFilter.length > 0) && (
+            {(() => {
+              const activePlayers = registrations.filter((r) => {
+                if (r.is_archived) return false;
+                const rt = String(r.general_details?.registrationType || '').toLowerCase();
+                if (rt === 'spectator') return false;
+                const sports = Array.isArray(r.general_details?.selectedSports)
+                  ? r.general_details.selectedSports.map((s: any) => String(s).toLowerCase())
+                  : [];
+                if (sports.length > 0 && sports.every((s: string) => s === 'spectator')) return false;
+                return true;
+              });
+              const signedCount = activePlayers.filter((r) => Boolean(r.general_details?.consentAccepted)).length;
+              const pendingCount = activePlayers.length - signedCount;
+              return (
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
+                  Consent (Players): <strong className="text-emerald-700">{signedCount} signed</strong> · <strong className="text-amber-700">{pendingCount} pending</strong>
+                </span>
+              );
+            })()}
+            {(searchTerm || statusFilter.length > 0 || sportFilter.length > 0 || accFilter.length > 0 || regTypeFilter.length > 0 || jerseyFilter.length > 0 || tagFilter.length > 0 || consentFilter !== 'all') && (
               <button
                 type="button"
                 onClick={() => {
@@ -691,6 +730,7 @@ export function AdminRegistrationsTab({
                   setRegTypeFilter([]);
                   setJerseyFilter([]);
                   setTagFilter([]);
+                  setConsentFilter('all');
                 }}
                 className="text-amber-600 font-bold hover:underline cursor-pointer"
               >

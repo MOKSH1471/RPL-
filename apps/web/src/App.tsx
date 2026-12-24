@@ -14,6 +14,7 @@ import { PrivacyPolicyPage } from '@/components/pages/PrivacyPolicyPage';
 import { TermsPage } from '@/components/pages/TermsPage';
 import { FAQPage } from '@/components/pages/FAQPage';
 import { RulesPage } from '@/components/pages/RulesPage';
+import { ConsentPage } from '@/components/pages/ConsentPage';
 import { SchedulePage } from '@/components/pages/SchedulePage';
 import { StayPage } from '@/components/pages/StayPage';
 import { SquadsPage } from '@/components/pages/SquadsPage';
@@ -31,7 +32,7 @@ import { LeagueType } from '@/types';
 import { warmUpBackend } from '@/lib/api';
 
 export function App() {
-  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'schedule' | 'stay' | 'squad' | 'auction-squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
+  const [currentPage, setCurrentPage] = useState<'home' | 'register' | 'privacy' | 'terms' | 'faq' | 'scorecard' | 'rules' | 'consent' | 'schedule' | 'stay' | 'squad' | 'auction-squad' | 'feedback' | 'auction-feedback' | 'team-wheel' | 'selected-womens'>('home');
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -128,6 +129,14 @@ export function App() {
         hash === '#rules-regulations'
       ) {
         setCurrentPage('rules');
+        setShowIntro(false);
+      } else if (
+        path === '/consent' ||
+        path.startsWith('/consent') ||
+        hash === '#/consent' ||
+        hash === '#consent'
+      ) {
+        setCurrentPage('consent');
         setShowIntro(false);
       } else if (path === '/team-wheel' || hash === '#/team-wheel' || hash === '#team-wheel') {
         setCurrentPage('team-wheel');
@@ -298,6 +307,16 @@ export function App() {
 
   if (currentPage === 'faq') {
     return <FAQPage onBackToHome={handleBackToHome} onRegisterClick={handleRegisterClick} onCheckPassClick={() => setIsCheckStatusOpen(true)} />;
+  }
+
+  if (currentPage === 'consent') {
+    return (
+      <ConsentPage
+        onBackToHome={handleBackToHome}
+        onRegisterClick={handleRegisterClick}
+        onCheckPassClick={() => setIsCheckStatusOpen(true)}
+      />
+    );
   }
 
   if (currentPage === 'rules') {
