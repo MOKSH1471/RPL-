@@ -72,6 +72,7 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
   const [match, setMatch] = useState<CricketMatch>(initialMatch);
   const [activeTab, setActiveTab] = useState<'scorer' | 'scorecard' | 'log'>('scorer');
   const [isWicketModalOpen, setIsWicketModalOpen] = useState(false);
+  const [pendingExtraWicket, setPendingExtraWicket] = useState<'none' | 'wide' | 'noball'>('none');
   const [isBowlerModalOpen, setIsBowlerModalOpen] = useState(false);
   const [isBatsmanModalOpen, setIsBatsmanModalOpen] = useState(false);
   const [ruleWarning, setRuleWarning] = useState<string | null>(null);
@@ -202,6 +203,9 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
     setMatch((prev) => {
       const k = prev.currentInningsNumber === 1 ? 'innings1' : 'innings2';
       const inn: InningsState = { ...prev[k]! };
+      if (isWicket && wicketType === 'retired_hurt') {
+        isLegalDelivery = false;
+      }
       if (!(inn as any).startedAt) {
         (inn as any).startedAt = Date.now();
       }
@@ -274,8 +278,10 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
         bonus: (inn.extras.bonus || 0) + bonusDelta,
         total: inn.extras.total + extraRuns + bonusDelta,
       };
-      inn.currentOverBalls = isLegalDelivery && inn.legalBallsBowled % 6 === 0 ? [] : [...inn.currentOverBalls, ballEvent];
-      inn.balls = [ballEvent, ...(inn.balls || [])];
+      if (!(isWicket && wicketType === 'retired_hurt')) {
+        inn.currentOverBalls = isLegalDelivery && inn.legalBallsBowled % 6 === 0 ? [] : [...inn.currentOverBalls, ballEvent];
+        inn.balls = [ballEvent, ...(inn.balls || [])];
+      }
 
       // Update batter (runs = base runs off bat only; +1 bat touch & super over extra go to bonus)
       const updatedBatsmen = inn.batsmen.map((b) => {
@@ -829,6 +835,10 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
                 })
               }
               onOpenWicketModal={() => setIsWicketModalOpen(true)}
+            onOpenExtraWicket={(type) => {
+              setPendingExtraWicket(type);
+              setIsWicketModalOpen(true);
+            }}
               onRotateStrike={() => {
                 if (!currentInnings.activeNonStrikerId) return;
                 setMatch((prev) => {
@@ -964,22 +974,31 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
 
       <WicketModal
         isOpen={isWicketModalOpen}
-        onClose={() => setIsWicketModalOpen(false)}
+        onClose={() => {
+          setIsWicketModalOpen(false);
+          setPendingExtraWicket('none');
+        }}
         striker={{ id: striker?.playerId || '', name: striker?.name || 'Striker' }}
         nonStriker={{ id: nonStriker?.playerId || '', name: nonStriker?.name || 'Non-striker' }}
         availableBatsmen={availableBatsmen}
         fieldingPlayers={bowlingTeam.players}
         onConfirmWicket={({ wicketType, dismissedPlayerId, fielderName, newBatsmanId, runsScored }) => {
+          const extraKind = pendingExtraWicket;
+          setPendingExtraWicket('none');
           setIsWicketModalOpen(false);
           const dismissedName = dismissedPlayerId === striker?.playerId ? striker?.name : nonStriker?.name;
           recordBall({
             runsOffBat: runsScored,
+            isExtra: extraKind !== 'none',
+            extraType: extraKind,
+            extraRuns: extraKind !== 'none' ? 1 : 0,
             isWicket: true,
             wicketType,
             dismissedPlayerId,
             dismissedPlayerName: dismissedName,
             fielderName,
             newBatsmanId,
+            isLegalDelivery: extraKind === 'none',
           });
         }}
       />

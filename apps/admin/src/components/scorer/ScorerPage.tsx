@@ -151,6 +151,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
   // Modals state
   const [isWicketModalOpen, setIsWicketModalOpen] = useState(false);
+  const [pendingExtraWicket, setPendingExtraWicket] = useState<'none' | 'wide' | 'noball'>('none');
   const [isChangeBowlerOpen, setIsChangeBowlerOpen] = useState(false);
   const [isChangeBatsmanOpen, setIsChangeBatsmanOpen] = useState(false);
   const [changeBatsmanTarget, setChangeBatsmanTarget] = useState<'striker' | 'nonStriker'>('striker');
@@ -249,15 +250,25 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     });
   }, []);
 
+  const prevSyncStatusRef = React.useRef<{ id: string; status: string } | null>(null);
+
   // Auto persist whenever match updates (syncs to LocalStorage AND MySQL Database)
   useEffect(() => {
     if (!hasLoadedFromDb) return;
     if (!matchesList.some((m) => m.id === match.id)) return;
     saveMatchToStorage(match);
-    // Scorecard admins viewing completed matches should not attempt to write to DB
-    if (!(isScorecardAdmin && match.status === 'completed')) {
+    const prevSync = prevSyncStatusRef.current;
+    const isAlreadyCompletedView =
+      isScorecardAdmin &&
+      match.status === 'completed' &&
+      prevSync?.id === match.id &&
+      prevSync?.status === 'completed';
+    // Scorecard admins viewing an already-completed match should not overwrite DB,
+    // BUT transitioning live -> completed MUST ALWAYS sync the final ball & result!
+    if (!isAlreadyCompletedView) {
       syncMatchToDb(match);
     }
+    prevSyncStatusRef.current = { id: match.id, status: match.status };
     setMatchesList((prev) => {
       const idx = prev.findIndex((m) => m.id === match.id);
       if (idx >= 0) {
@@ -556,6 +567,9 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
     isBatTouch?: boolean;
     batTouchRanRuns?: number;
   }) => {
+    if (isWicket && wicketType === 'retired_hurt') {
+      isLegalDelivery = false;
+    }
     setMatch((prev) => {
       const innKey = prev.currentInningsNumber === 1 ? 'innings1' : 'innings2';
       const inn = { ...prev[innKey]! };
@@ -578,14 +592,18 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         ? 0.5
         : 1;
       const effectiveRunsOffBat = runsOffBat * runMultiplier;
-      const effectiveExtraRuns = extraRuns * runMultiplier;
+      const effectiveExtraRuns =
+        (extraType === 'wide' || extraType === 'noball') && isMaleToFemale && overType !== 'super'
+          ? extraRuns
+          : extraRuns * runMultiplier;
       const m2fBatTouch = isFemaleStriker && !isBatTouch && runsOffBat > 0 && runsOffBat < 4 ? (overType === 'super' ? 2 : 1) : 0;
       const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns + m2fBatTouch;
 
       // Factual delivery log description
       let logText = '';
       if (isWicket) {
-        logText = `Wicket: ${dismissedPlayerName || striker?.name} (${wicketType}${
+        const extraPrefix = extraType === 'wide' ? 'Wide + ' : extraType === 'noball' ? 'No Ball + ' : '';
+        logText = `${extraPrefix}Wicket: ${dismissedPlayerName || striker?.name} (${wicketType}${
           fielderName ? ` by ${fielderName}` : ''
         })`;
       } else if (extraType === 'wide') {
@@ -818,8 +836,10 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
       // 4. Over timeline & Ball history
       if (!(inn as any).startedAt) (inn as any).startedAt = Date.now();
-      inn.balls = [ballEvent, ...inn.balls];
-      inn.currentOverBalls = [...inn.currentOverBalls, ballEvent];
+      if (!(isWicket && wicketType === 'retired_hurt')) {
+        inn.balls = [ballEvent, ...inn.balls];
+        inn.currentOverBalls = [...inn.currentOverBalls, ballEvent];
+      }
 
       // 5. Strike Rotation logic on Odd Runs (including Run-Out with odd runs)
       const runsToRotate = runsOffBat + (['bye', 'legbye'].includes(extraType) ? extraRuns : 0);
@@ -1100,6 +1120,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       if (bowlerIdx !== -1) {
         const b = { ...updatedBowlers[bowlerIdx] };
         if (lastBall.isLegalDelivery) b.legalBalls = Math.max(0, b.legalBalls - 1);
+        if (lastBall.extraType === 'wide') b.wides = Math.max(0, (b.wides || 0) - 1);
+        if (lastBall.extraType === 'noball') b.noballs = Math.max(0, (b.noballs || 0) - 1);
         const bowlerRuns =
           (undoHasBonusDoubling ? lastBall.runsOffBat : effectiveUndoRunsOffBat) +
           (['wide', 'noball'].includes(lastBall.extraType) ? effectiveUndoExtraRuns : 0);
@@ -1900,6 +1922,10 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
               )}
 
               <ScorerKeypad
+                onOpenExtraWicket={(type) => {
+                  setPendingExtraWicket(type);
+                  setIsWicketModalOpen(true);
+                }}
                 disabled={
                   currentInnings.isCompleted ||
                   currentInnings.legalBallsBowled >= match.oversPerSide * 6 ||
@@ -2165,24 +2191,32 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
       {/* Wicket Dismissal Modal */}
       <WicketModal
         isOpen={isWicketModalOpen}
-        onClose={() => setIsWicketModalOpen(false)}
+        onClose={() => {
+          setIsWicketModalOpen(false);
+          setPendingExtraWicket('none');
+        }}
         striker={{ id: striker?.playerId || '', name: striker?.name || 'Striker' }}
         nonStriker={{ id: nonStriker?.playerId || '', name: nonStriker?.name || 'Non-Striker' }}
         availableBatsmen={availableBatsmen}
         fieldingPlayers={bowlingTeam.players}
         onConfirmWicket={({ wicketType, dismissedPlayerId, fielderName, newBatsmanId, runsScored }) => {
+          const extraKind = pendingExtraWicket;
+          setPendingExtraWicket('none');
           setIsWicketModalOpen(false);
           const dismissedName =
             dismissedPlayerId === striker?.playerId ? striker?.name : nonStriker?.name;
           recordBallDelivery({
             runsOffBat: runsScored,
+            isExtra: extraKind !== 'none',
+            extraType: extraKind,
+            extraRuns: extraKind !== 'none' ? 1 : 0,
             isWicket: true,
             wicketType,
             dismissedPlayerId,
             dismissedPlayerName: dismissedName,
             fielderName,
             newBatsmanId,
-            isLegalDelivery: true,
+            isLegalDelivery: extraKind === 'none',
           });
         }}
       />

@@ -5,6 +5,7 @@ interface ScorerKeypadProps {
   onScoreRun: (runs: number) => void;
   onQuickExtra: (type: 'wide' | 'noball' | 'bye' | 'legbye', runs?: number, runsOffBat?: number) => void;
   onOpenWicketModal: () => void;
+  onOpenExtraWicket?: (type: 'wide' | 'noball') => void;
   onUndoLastBall: () => void;
   onRotateStrike: () => void;
   canUndo: boolean;
@@ -19,6 +20,7 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
   onScoreRun,
   onQuickExtra,
   onOpenWicketModal,
+  onOpenExtraWicket,
   onUndoLastBall,
   onRotateStrike,
   canUndo,
@@ -124,12 +126,13 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
             <span>No Ball — Select runs scored off bat:</span>
             <button type="button" onClick={() => setActiveExtraModal('none')} className="text-orange-600 hover:text-orange-900 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
           </div>
-          <div className="grid grid-cols-5 gap-1.5 font-bold text-xs">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-bold text-xs">
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 0); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-100 text-orange-950 cursor-pointer">NB (Dot)</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 1); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-100 text-orange-950 cursor-pointer">NB + 1</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 2); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-100 text-orange-950 cursor-pointer">NB + 2</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 4); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-emerald-600 text-white font-black hover:bg-emerald-700 cursor-pointer">NB + 4</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 6); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-purple-600 text-white font-black hover:bg-purple-700 cursor-pointer">NB + 6</button>
+            <button type="button" onClick={() => { setActiveExtraModal('none'); if (onOpenExtraWicket) onOpenExtraWicket('noball'); else { onQuickExtra('noball', 1, 0); onOpenWicketModal(); } }} className="py-1.5 rounded-lg bg-red-600 text-white font-black hover:bg-red-700 cursor-pointer">NB + Wkt</button>
           </div>
         </div>
       )}
@@ -140,11 +143,12 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
             <span>Wide Ball — Select extra runs:</span>
             <button type="button" onClick={() => setActiveExtraModal('none')} className="text-amber-600 hover:text-amber-900 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
           </div>
-          <div className="grid grid-cols-4 gap-1.5 font-bold text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 font-bold text-xs">
             <button type="button" onClick={() => { onQuickExtra('wide', 1); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-amber-200 hover:bg-amber-100 text-amber-950 cursor-pointer">1 Wide</button>
             <button type="button" onClick={() => { onQuickExtra('wide', 2); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-amber-200 hover:bg-amber-100 text-amber-950 cursor-pointer">2 Wides (+1)</button>
             <button type="button" onClick={() => { onQuickExtra('wide', 3); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-amber-200 hover:bg-amber-100 text-amber-950 cursor-pointer">3 Wides (+2)</button>
             <button type="button" onClick={() => { onQuickExtra('wide', 5); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black hover:bg-amber-600 cursor-pointer">5 Wides (+4 Boundary)</button>
+            <button type="button" onClick={() => { setActiveExtraModal('none'); if (onOpenExtraWicket) onOpenExtraWicket('wide'); else { onQuickExtra('wide', 1); onOpenWicketModal(); } }} className="py-1.5 rounded-lg bg-red-600 text-white font-black hover:bg-red-700 cursor-pointer">Wide + Wkt</button>
           </div>
         </div>
       )}

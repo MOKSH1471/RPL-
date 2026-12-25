@@ -245,7 +245,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                           let label = b.runsOffBat.toString();
                           if (b.isWicket) {
                             badgeClass = 'bg-rose-100 text-rose-800 border-rose-300 font-black animate-pulse';
-                            label = 'W';
+                            label = b.extraType === 'wide' ? 'W+Wd' : b.extraType === 'noball' ? 'W+Nb' : 'W';
                           } else if (b.runsOffBat === 6) {
                             badgeClass = 'bg-amber-100 text-amber-900 border-amber-300 font-black';
                             label = '6';
@@ -657,9 +657,10 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                             ? 'bg-sky-100 text-sky-800 border border-sky-200'
                             : 'bg-slate-100 text-slate-700';
                           const badgeText = ball.isWicket
-                            ? ball.totalBallRuns < 0
-                              ? `W (${ball.totalBallRuns})`
-                              : 'W'
+                            ? (() => {
+                                const wBase = ball.extraType === 'wide' ? 'W+Wd' : ball.extraType === 'noball' ? 'W+Nb' : 'W';
+                                return ball.totalBallRuns < 0 ? `${wBase} (${ball.totalBallRuns})` : wBase;
+                              })()
                             : ball.isExtra
                             ? ball.extraType === 'noball'
                               ? ball.runsOffBat > 0
