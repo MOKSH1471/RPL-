@@ -161,11 +161,13 @@ export function calculateStandings(matches: CricketMatch[]): TeamStanding[] {
     if (m.status === 'completed') {
       const inn1 = m.innings1;
       const inn2 = m.innings2;
+      const lg = String((m as any).league || (m.teamA as any)?.league || '').toLowerCase();
+      const allOutWickets = lg.includes('women') ? 10 : lg.includes('kac') ? 9 : 8;
 
       // Accumulate NRR balls & runs if both innings occurred
       if (inn1 && nrrData[inn1.battingTeamId] && nrrData[inn1.bowlingTeamId]) {
         const fullBallsQuota = (m.oversPerSide || 10) * 6;
-        const bFor1 = inn1.totalWickets >= 10 ? fullBallsQuota : inn1.legalBallsBowled;
+        const bFor1 = inn1.totalWickets >= allOutWickets ? fullBallsQuota : inn1.legalBallsBowled;
         nrrData[inn1.battingTeamId].runsFor += inn1.totalRuns;
         nrrData[inn1.battingTeamId].ballsFor += bFor1;
 
@@ -175,7 +177,7 @@ export function calculateStandings(matches: CricketMatch[]): TeamStanding[] {
 
       if (inn2 && nrrData[inn2.battingTeamId] && nrrData[inn2.bowlingTeamId]) {
         const fullBallsQuota = (m.oversPerSide || 10) * 6;
-        const bFor2 = inn2.totalWickets >= 10 ? fullBallsQuota : inn2.legalBallsBowled;
+        const bFor2 = inn2.totalWickets >= allOutWickets ? fullBallsQuota : inn2.legalBallsBowled;
         nrrData[inn2.battingTeamId].runsFor += inn2.totalRuns;
         nrrData[inn2.battingTeamId].ballsFor += bFor2;
 
