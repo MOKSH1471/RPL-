@@ -3,7 +3,7 @@ import { RotateCcw, ArrowLeftRight, ShieldAlert } from 'lucide-react';
 
 interface ScorerKeypadProps {
   onScoreRun: (runs: number) => void;
-  onQuickExtra: (type: 'wide' | 'noball' | 'bye' | 'legbye', runs?: number, runsOffBat?: number) => void;
+  onQuickExtra: (type: 'wide' | 'noball' | 'bye' | 'legbye', runs?: number, runsOffBat?: number, isBatTouch?: boolean) => void;
   onOpenWicketModal: () => void;
   onOpenExtraWicket?: (type: 'wide' | 'noball') => void;
   onUndoLastBall: () => void;
@@ -30,7 +30,8 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
   isOverEnd = false,
   onPenaltyRuns,
 }) => {
-  const [activeExtraModal, setActiveExtraModal] = useState<'none' | 'wide' | 'noball' | 'bye' | 'legbye' | 'battouch' | 'penalty'>('none');
+  const [activeExtraModal, setActiveExtraModal] = useState<'none' | 'wide' | 'noball' | 'bye' | 'legbye' | 'battouch' | 'penalty' | 'manual'>('none');
+  const [manualRuns, setManualRuns] = useState<string>('5');
   return (
     <div className={`bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-2xs space-y-3 ${disabled ? "opacity-40 pointer-events-none select-none" : ""}`}>
       {disabled && (
@@ -126,8 +127,9 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
             <span>No Ball — Select runs scored off bat:</span>
             <button type="button" onClick={() => setActiveExtraModal('none')} className="text-orange-600 hover:text-orange-900 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-bold text-xs">
+          <div className="grid grid-cols-3 sm:grid-cols-7 gap-1.5 font-bold text-xs">
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 0); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-100 text-orange-950 cursor-pointer">NB (Dot)</button>
+            <button type="button" onClick={() => { onQuickExtra('noball', 1, 0, true); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-pink-600 text-white font-black hover:bg-pink-700 cursor-pointer">NB + Touch</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 1); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-100 text-orange-950 cursor-pointer">NB + 1</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 2); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-100 text-orange-950 cursor-pointer">NB + 2</button>
             <button type="button" onClick={() => { onQuickExtra('noball', 1, 4); setActiveExtraModal('none'); }} className="py-1.5 rounded-lg bg-emerald-600 text-white font-black hover:bg-emerald-700 cursor-pointer">NB + 4</button>
@@ -183,6 +185,49 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
         </div>
       )}
 
+
+      {/* ── Manual / Overthrow Run Panel ── */}
+      {activeExtraModal === 'manual' && (
+        <div className="p-2.5 bg-indigo-50 border border-indigo-200 rounded-xl space-y-2 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between text-[11px] font-bold text-indigo-950">
+            <span>Custom Runs off Bat (e.g. 5, 7, overthrow):</span>
+            <button type="button" onClick={() => setActiveExtraModal('none')} className="text-indigo-600 hover:text-indigo-900 font-bold px-1.5 py-0.5 rounded cursor-pointer">✕ Close</button>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={0}
+              max={20}
+              value={manualRuns}
+              onChange={(e) => setManualRuns(e.target.value)}
+              className="w-24 px-2.5 py-1.5 rounded-lg border border-indigo-300 bg-white text-slate-900 font-mono font-bold text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const n = Number(manualRuns);
+                if (!Number.isNaN(n) && n >= 0) {
+                  onScoreRun(n);
+                  setActiveExtraModal('none');
+                }
+              }}
+              className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
+            >
+              Add {manualRuns || 0} Run{Number(manualRuns) === 1 ? '' : 's'}
+            </button>
+            {[5, 7, 8].map((n) => (
+              <button
+                key={`quick-${n}`}
+                type="button"
+                onClick={() => { onScoreRun(n); setActiveExtraModal('none'); }}
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-100 text-indigo-950 font-bold text-xs cursor-pointer"
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {activeExtraModal === 'penalty' && (
         <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl space-y-2 animate-in fade-in duration-150">
@@ -259,6 +304,17 @@ export const ScorerKeypad: React.FC<ScorerKeypadProps> = ({
         >
           <span className="font-mono text-sm font-bold">LB</span>
           <span className="text-[9px] text-slate-500 font-medium">+1 Leg Bye</span>
+        </button>
+
+        {/* Custom / Overthrow Runs */}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setActiveExtraModal(activeExtraModal === 'manual' ? 'none' : 'manual')}
+          className="py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-xs flex flex-col items-center justify-center cursor-pointer active:scale-95"
+        >
+          <span className="font-mono text-sm font-bold">+N</span>
+          <span className="text-[9px] text-indigo-600 font-medium">Custom</span>
         </button>
 
         {/* Swap Strike */}

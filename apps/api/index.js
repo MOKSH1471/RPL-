@@ -62,7 +62,7 @@ app.use('/', healthRoutes);
 app.use('/api', healthRoutes);
 
 // Serve existing team logos from admin app (single source of truth)
-app.use('/team-logos', express.static(path.join(__dirname, '../admin/public/team-logos')));
+app.use('/team-logos', express.static(path.join(__dirname, '../admin/public/team-logos'), { maxAge: '7d', immutable: true }));
 
 // 2. Sensitive Route Rate Limiting
 app.use(['/api/player-lookup', '/mumukshu-lookup', '/card/lookup'], lookupRateLimiter);

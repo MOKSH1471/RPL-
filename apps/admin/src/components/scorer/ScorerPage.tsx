@@ -597,7 +597,12 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         (extraType === 'wide' || extraType === 'noball') && isMaleToFemale && overType !== 'super'
           ? extraRuns
           : extraRuns * runMultiplier;
-      const m2fBatTouch = isFemaleStriker && !isBatTouch && runsOffBat > 0 && runsOffBat < 4 ? (overType === 'super' ? 2 : 1) : 0;
+      const m2fBatTouch =
+        isFemaleStriker && ((isBatTouch && extraType === 'noball') || (!isBatTouch && runsOffBat > 0 && runsOffBat < 4))
+          ? overType === 'super'
+            ? 2
+            : 1
+          : 0;
       const totalBallRuns = effectiveRunsOffBat + effectiveExtraRuns + m2fBatTouch;
 
       // Factual delivery log description
@@ -664,11 +669,13 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         if (overType === 'female' || overType === 'super') {
           const outPlayer = battingTeam.players.find((p) => p.id === (dismissedPlayerId || inn.activeStrikerId));
           const isOutWoman = ['female', 'f'].includes((outPlayer?.gender || '').toLowerCase());
+          const isBowlerWoman = ['female', 'f'].includes((activeBowler?.gender || '').toLowerCase());
           const wicketPenalty = calculateSpecialOverAdjustment({
             overType,
             runsScored: 0,
             menWickets: isOutWoman ? 0 : 1,
             womanWickets: isOutWoman ? 1 : 0,
+            isMaleToFemale: !isBowlerWoman && isOutWoman,
           });
           if (wicketPenalty !== 0) {
             inn.totalRuns = inn.totalRuns + wicketPenalty;
@@ -717,7 +724,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         } else if (!b.isOut && !b.isRetiredAt36 && !b.hasRetiredAt36Once) {
           const playerObj = battingTeam.players.find((p) => p.id === b.playerId);
           const isWoman = (playerObj?.gender || '').toLowerCase() === 'female';
-          if (shouldRetireAt36({ stage: prev.stage, isWoman, runs: b.runs })) {
+          if (shouldRetireAt36({ stage: prev.stage, isWoman, runs: b.runs, oversPerSide: prev.oversPerSide })) {
             b.isRetiredAt36 = true;
             b.hasRetiredAt36Once = true;
             b.isStriker = false;
@@ -1136,6 +1143,22 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         updatedBowlers[bowlerIdx] = b;
       }
       inn.bowlers = updatedBowlers;
+
+      // Clear any specialOver selections for future overs after undoing back
+      if (inn.specialOvers) {
+        const newCurrentOverIdx = Math.floor(inn.legalBallsBowled / 6);
+        const cleanedSpecial = { ...inn.specialOvers };
+        let changed = false;
+        for (const k of Object.keys(cleanedSpecial)) {
+          if (Number(k) > newCurrentOverIdx) {
+            delete cleanedSpecial[Number(k)];
+            changed = true;
+          }
+        }
+        if (changed) {
+          inn.specialOvers = cleanedSpecial;
+        }
+      }
 
       // 8. Revert match status if it was concluded by this ball
       const revertedStatus = prev.status === 'completed' ? 'live' : prev.status;
@@ -1789,7 +1812,7 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                   >
                     Female Over (÷2){usedFemaleOverEntry ? ` • Used Ov ${Number(usedFemaleOverEntry[0]) + 1}` : ''}
                   </button>
-                  {match.oversPerSide <= 6 && (() => {
+                  {(() => {
                     const isFemaleBowlerActive =
                       (bowlingTeam.players.find((p) => p.id === activeBowler?.playerId)?.gender || '').toLowerCase() === 'female';
                     const superDisabled = currentInnings.currentOverBalls.length > 0 || Boolean(usedSuperOverEntry) || isFemaleBowlerActive;
@@ -1950,13 +1973,14 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
                 onScoreRun={(runs) =>
                   recordBallDelivery({ runsOffBat: runs, isLegalDelivery: true })
                 }
-                onQuickExtra={(type, extraRuns = 1, runsOffBat = 0) =>
+                onQuickExtra={(type, extraRuns = 1, runsOffBat = 0, isBatTouch = false) =>
                   recordBallDelivery({
                     runsOffBat,
                     isExtra: true,
                     extraType: type,
                     extraRuns,
                     isLegalDelivery: type === 'bye' || type === 'legbye',
+                    isBatTouch,
                   })
                 }
                 onOpenWicketModal={() => setIsWicketModalOpen(true)}

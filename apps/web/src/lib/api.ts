@@ -320,9 +320,7 @@ export interface AuctionSpotlightResponse {
 
 export async function fetchAuctionSpotlight(): Promise<AuctionSpotlightResponse> {
   try {
-    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`, {
-      cache: 'no-store',
-    });
+    const res = await fetch(`${API_BASE_URL}/cricket/auction-spotlight`);
     if (!res.ok) return { player: null, showPrices: true, squadPublished: true, schedulePublished: false, scorecardPublished: false, rulesPublished: true, rulesContent: null, lastSold: null };
     const data = await res.json().catch(() => ({}));
     return {

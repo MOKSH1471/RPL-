@@ -214,18 +214,19 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
 
       const baseBatRuns = isBatTouch ? batTouchRanRuns : runsOffBat;
       const batTouchBonus =
-      !isExtra && (isBatTouch || (runsOffBat > 0 && runsOffBat < 4))
-        ? ovType === 'super'
-          ? 2
-          : 1
-        : 0;
+        isBatTouch || (!isExtra && runsOffBat > 0 && runsOffBat < 4)
+          ? ovType === 'super'
+            ? 2
+            : 1
+          : 0;
       const superMultiplier = ovType === 'super' ? 2 : 1;
       const effectiveBatRuns = baseBatRuns * superMultiplier;
-      const superDoubleBonus = ovType === 'super' ? baseBatRuns : 0;
+      const effectiveExtraRuns = extraRuns * superMultiplier;
+      const superDoubleBonus = ovType === 'super' ? baseBatRuns + extraRuns : 0;
       const wicketPenalty = isWicket && ovType === 'super' && wicketType !== 'retired_hurt' ? -5 : 0;
       const bonusDelta = batTouchBonus + superDoubleBonus + wicketPenalty;
 
-      const totalBallRuns = effectiveBatRuns + extraRuns + batTouchBonus + wicketPenalty;
+      const totalBallRuns = effectiveBatRuns + effectiveExtraRuns + batTouchBonus + wicketPenalty;
 
       let commentary = '';
       if (isWicket) {
@@ -825,13 +826,14 @@ export const WomensScorerPage: React.FC<WomensScorerPageProps> = ({
             {/* Keypad — Bat Touch ALWAYS enabled in Women's League */}
             <ScorerKeypad
               onScoreRun={(runs) => recordBall({ runsOffBat: runs, isLegalDelivery: true })}
-              onQuickExtra={(extraType, extraRuns, batRuns = 0) =>
+              onQuickExtra={(extraType, extraRuns, batRuns = 0, isBatTouch = false) =>
                 recordBall({
                   runsOffBat: batRuns,
                   isLegalDelivery: extraType === 'bye' || extraType === 'legbye',
                   isExtra: true,
                   extraType,
                   extraRuns,
+                  isBatTouch,
                 })
               }
               onOpenWicketModal={() => setIsWicketModalOpen(true)}

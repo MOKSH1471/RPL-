@@ -96,6 +96,7 @@ const invalidateMatchesCache = () => {
 // GET all cricket matches (Public for live scorecards)
 router.get('/cricket/matches', async (req, res, next) => {
   try {
+    res.set('Cache-Control', 'public, max-age=3');
     const now = Date.now();
     if (matchesCache && now - matchesCacheTs < MATCHES_CACHE_TTL_MS) {
       return res.json(matchesCache);
@@ -243,6 +244,7 @@ const invalidateSpotlightCache = () => {
 // GET public "Next in Auction" spotlight player, price visibility, squad/schedule/scorecard publish flags & last sold
 router.get('/cricket/auction-spotlight', async (req, res, next) => {
   try {
+    res.set('Cache-Control', 'public, max-age=3600');
     const now = Date.now();
     if (spotlightCache && now - spotlightCacheTs < SPOTLIGHT_CACHE_TTL_MS) {
       return res.json(spotlightCache);

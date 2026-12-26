@@ -26,8 +26,9 @@ export function calculateSpecialOverAdjustment(params: {
   runsScored: number;
   menWickets: number;
   womanWickets: number;
+  isMaleToFemale?: boolean;
 }): number {
-  const { overType, runsScored, menWickets, womanWickets } = params;
+  const { overType, runsScored, menWickets, womanWickets, isMaleToFemale } = params;
   if (overType === 'female') {
     const halved = Math.floor(runsScored / 2);
     const penalty = menWickets * 5;
@@ -35,7 +36,8 @@ export function calculateSpecialOverAdjustment(params: {
   }
   if (overType === 'super') {
     const doubled = runsScored * 2;
-    const penalty = (menWickets + womanWickets) * 5;
+    const chargedWomanWickets = isMaleToFemale ? 0 : womanWickets;
+    const penalty = (menWickets + chargedWomanWickets) * 5;
     return doubled - runsScored - penalty;
   }
   return 0;
@@ -45,10 +47,11 @@ export function shouldRetireAt36(params: {
   stage?: string;
   isWoman?: boolean;
   runs: number;
+  oversPerSide?: number;
 }): boolean {
   const s = (params.stage || 'league').toLowerCase();
   const isKnockout = s.includes('quarter') || s.includes('semi') || s.includes('final');
-  if (isKnockout || params.isWoman) return false;
+  if (isKnockout || params.isWoman || (params.oversPerSide && params.oversPerSide >= 8)) return false;
   return params.runs >= 36;
 }
 
