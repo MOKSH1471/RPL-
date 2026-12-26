@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
@@ -40,6 +41,8 @@ const port = process.env.PORT || 5005;
 import pool from './src/config/db.js';
 
 // Security & Parsing Middleware
+app.set('etag', 'strong');
+app.use(compression());
 app.use(securityHeadersMiddleware);
 app.use(cors(corsOptions()));
 app.use(cookieParser());
