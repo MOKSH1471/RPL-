@@ -82,10 +82,36 @@ router.delete('/cricket/teams/:id', verifyAuth, requireAnyPermission(['teams']),
   }
 });
 
+// Short-lived in-memory cache + in-flight deduplication for public match list
+// Prevents polling floods from exhausting Render/MySQL connections
+let matchesCache = null;
+let matchesCacheTs = 0;
+let matchesInFlight = null;
+const MATCHES_CACHE_TTL_MS = 3000;
+const invalidateMatchesCache = () => {
+  matchesCache = null;
+  matchesCacheTs = 0;
+};
+
 // GET all cricket matches (Public for live scorecards)
 router.get('/cricket/matches', async (req, res, next) => {
   try {
-    const matches = await getAllMatches();
+    const now = Date.now();
+    if (matchesCache && now - matchesCacheTs < MATCHES_CACHE_TTL_MS) {
+      return res.json(matchesCache);
+    }
+    if (!matchesInFlight) {
+      matchesInFlight = getAllMatches()
+        .then((data) => {
+          matchesCache = data;
+          matchesCacheTs = Date.now();
+          return data;
+        })
+        .finally(() => {
+          matchesInFlight = null;
+        });
+    }
+    const matches = await matchesInFlight;
     res.json(matches);
   } catch (error) {
     next(error);
@@ -109,6 +135,7 @@ router.get('/cricket/matches/:id', async (req, res, next) => {
 router.post('/cricket/matches', verifyAuth, requireAnyPermission(['teams']), async (req, res, next) => {
   try {
     const created = await createMatch(req.body);
+    invalidateMatchesCache();
     res.status(201).json(created);
   } catch (error) {
     next(error);
@@ -153,6 +180,7 @@ router.put('/cricket/matches/:id', verifyAuth, requireAnyPermission(['scorer', '
       }
       updated = await createMatch({ ...req.body, id: req.params.id });
     }
+    invalidateMatchesCache();
     res.json(updated);
   } catch (error) {
     next(error);
@@ -163,6 +191,7 @@ router.put('/cricket/matches/:id', verifyAuth, requireAnyPermission(['scorer', '
 router.delete('/cricket/matches/:id', verifyAuth, requireSuperAdmin, async (req, res, next) => {
   try {
     const result = await deleteMatch(req.params.id);
+    invalidateMatchesCache();
     res.json(result);
   } catch (error) {
     next(error);
