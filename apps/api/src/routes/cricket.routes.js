@@ -103,9 +103,21 @@ router.get('/cricket/matches', async (req, res, next) => {
     if (!matchesInFlight) {
       matchesInFlight = getAllMatches()
         .then((data) => {
-          matchesCache = data;
+          // Strip internal admin _actionLog to shrink public polling payload
+          const slim = (data || []).map((m) => {
+            if (!m) return m;
+            const copy = { ...m };
+            delete copy.actionLog;
+            if (copy.innings1 && copy.innings1._actionLog) {
+              const inn1 = { ...copy.innings1 };
+              delete inn1._actionLog;
+              copy.innings1 = inn1;
+            }
+            return copy;
+          });
+          matchesCache = slim;
           matchesCacheTs = Date.now();
-          return data;
+          return slim;
         })
         .finally(() => {
           matchesInFlight = null;
@@ -218,20 +230,46 @@ router.put('/cricket/team-rules', verifyAuth, requireAnyPermission(['teams']), a
   }
 });
 
+// Short-lived in-memory cache for public flags (avoids 8 DB queries on every page load)
+let spotlightCache = null;
+let spotlightCacheTs = 0;
+let spotlightInFlight = null;
+const SPOTLIGHT_CACHE_TTL_MS = 20000;
+const invalidateSpotlightCache = () => {
+  spotlightCache = null;
+  spotlightCacheTs = 0;
+};
+
 // GET public "Next in Auction" spotlight player, price visibility, squad/schedule/scorecard publish flags & last sold
 router.get('/cricket/auction-spotlight', async (req, res, next) => {
   try {
-    const [player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished, rulesPublished, rulesContent] = await Promise.all([
-      getAuctionSpotlight(),
-      getSquadPriceVisibility(),
-      getSquadPublished(),
-      getLastSold(),
-      getSchedulePublished(),
-      getScorecardPublished(),
-      getRulesPublished(),
-      getRulesContent(),
-    ]);
-    res.json({ success: true, player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished, rulesPublished, rulesContent });
+    const now = Date.now();
+    if (spotlightCache && now - spotlightCacheTs < SPOTLIGHT_CACHE_TTL_MS) {
+      return res.json(spotlightCache);
+    }
+    if (!spotlightInFlight) {
+      spotlightInFlight = Promise.all([
+        getAuctionSpotlight(),
+        getSquadPriceVisibility(),
+        getSquadPublished(),
+        getLastSold(),
+        getSchedulePublished(),
+        getScorecardPublished(),
+        getRulesPublished(),
+        getRulesContent(),
+      ])
+        .then(([player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished, rulesPublished, rulesContent]) => {
+          const payload = { success: true, player, showPrices, squadPublished, lastSold, schedulePublished, scorecardPublished, rulesPublished, rulesContent };
+          spotlightCache = payload;
+          spotlightCacheTs = Date.now();
+          return payload;
+        })
+        .finally(() => {
+          spotlightInFlight = null;
+        });
+    }
+    const payload = await spotlightInFlight;
+    res.json(payload);
   } catch (error) {
     next(error);
   }

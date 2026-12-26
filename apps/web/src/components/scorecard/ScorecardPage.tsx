@@ -218,12 +218,13 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  // 5. Background network poll to server (every 1s if match is live or empty, else 2s)
+  // 5. Background network poll to server (every 8s if match is live, else 20s; paused in hidden tabs)
   useEffect(() => {
     const hasLiveMatch = matches.some((m) => m.status === 'live' || m.status === 'innings_break');
-    const intervalMs = hasLiveMatch || matches.length === 0 ? 1000 : 2000;
+    const intervalMs = hasLiveMatch ? 8000 : 20000;
 
     const interval = setInterval(() => {
+      if (document.hidden) return;
       loadMatches(false);
     }, intervalMs);
 

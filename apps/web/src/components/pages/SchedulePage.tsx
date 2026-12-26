@@ -106,7 +106,10 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
     };
 
     syncSchedule();
-    const timer = setInterval(syncSchedule, 5000);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      syncSchedule();
+    }, 20000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') syncSchedule();
     };
