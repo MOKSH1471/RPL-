@@ -42,6 +42,7 @@ router.get('/cricket/teams', async (req, res, next) => {
   try {
     const { sportId, league } = req.query;
     const teams = await getAllTeams({ sportId, league });
+    res.set('Cache-Control', 'public, max-age=3600');
     res.json(teams);
   } catch (error) {
     next(error);

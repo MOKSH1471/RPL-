@@ -1,7 +1,7 @@
 import React from 'react';
 import { CricketMatch } from '@/types';
 import { extractTournamentLeaders } from '@/lib/cricketData';
-import { Flame, Target, Trophy, Zap, Award, ChevronDown, ChevronUp } from 'lucide-react';
+import { Flame, Target, Trophy, Zap, Award, X } from 'lucide-react';
 
 interface LeadersStatsProps {
   matches: CricketMatch[];
@@ -14,7 +14,7 @@ const shortPlayerName = (n: string) => {
 
 export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
   const [subTab, setSubTab] = React.useState<'batting' | 'bowling' | 'fielding'>('batting');
-  const [mvpExpanded, setMvpExpanded] = React.useState(false);
+  const [mvpModalOpen, setMvpModalOpen] = React.useState(false);
   const { topBatsmen, topBowlers } = extractTournamentLeaders(matches);
 
   const extra = React.useMemo(() => {
@@ -171,7 +171,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
       });
     });
 
-    const topMvps = Array.from(mvpMap.values()).sort((a, b) => b.pts - a.pts).slice(0, 5);
+    const topMvps = Array.from(mvpMap.values()).sort((a, b) => b.pts - a.pts).slice(0, 25);
     const tournamentMvp = topMvps[0] || null;
     const topDots = Array.from(dotMap.values()).sort((a, b) => b.val - a.val).slice(0, 5);
     const boundaryPct = totalRuns > 0 ? ((totalFours * 4 + totalSixes * 6) / totalRuns) * 100 : 0;
@@ -233,7 +233,7 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
 
   return (
     <div className="space-y-6">
-      {/* ── Highlights: Tournament MVP (expandable Top 5) & Best Bowling ── */}
+      {/* ── Highlights: Tournament MVP (Top 25 Modal) & Best Bowling ── */}
       {(extra.tournamentMvp || extra.bestBowling) && (() => {
         const highlightCount =
           (extra.tournamentMvp ? 1 : 0) +
@@ -271,31 +271,15 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
                   {extra.topMvps.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => setMvpExpanded((v) => !v)}
-                      className="p-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 cursor-pointer transition-colors"
-                      title={mvpExpanded ? 'Hide top 5' : 'Show top 5'}
+                      onClick={() => setMvpModalOpen(true)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap"
+                      title="View Top 25 Tournament MVPs"
                     >
-                      {mvpExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      Top 25
                     </button>
                   )}
                 </div>
               </div>
-              {mvpExpanded && extra.topMvps.length > 1 && (
-                <div className="pt-2 border-t border-amber-200/70 space-y-1.5">
-                  {extra.topMvps.slice(1).map((p, i) => (
-                    <div key={`${p.name}-${i}`} className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 font-mono font-black text-amber-700">#{i + 2}</span>
-                        <span className="font-bold text-slate-800">{shortPlayerName(p.name)}</span>
-                        <span className="text-[10px] font-mono text-slate-400">({p.team})</span>
-                      </div>
-                      <span className="font-mono font-black text-slate-900">
-                        {p.pts} <span className="text-[10px] font-normal text-slate-400">pts</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 
@@ -594,6 +578,61 @@ export const LeadersStats: React.FC<LeadersStatsProps> = ({ matches }) => {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Tournament MVP Top 25 Modal ── */}
+      {mvpModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setMvpModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-amber-200 shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-gradient-to-r from-amber-50 to-white border-b border-amber-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center border border-amber-400">
+                  <Trophy className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Tournament MVP — Top 25</h3>
+                  <p className="text-[11px] text-slate-500">Ranked by cumulative MVP points</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMvpModalOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto px-5 py-3 divide-y divide-slate-100">
+              {extra.topMvps.map((p, i) => (
+                <div key={`${p.name}-${i}`} className="py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-7 font-mono font-black text-xs shrink-0 ${i === 0 ? 'text-amber-600' : i < 3 ? 'text-amber-500' : 'text-slate-400'}`}>
+                      #{i + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                        {shortPlayerName(p.name)}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400 truncate">
+                        {p.team} · {p.matches}m
+                      </div>
+                    </div>
+                  </div>
+                  <div className="font-mono font-black text-sm text-amber-700 whitespace-nowrap shrink-0">
+                    {p.pts} <span className="text-[10px] font-normal text-slate-400">pts</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
