@@ -669,13 +669,12 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         if (overType === 'female' || overType === 'super') {
           const outPlayer = battingTeam.players.find((p) => p.id === (dismissedPlayerId || inn.activeStrikerId));
           const isOutWoman = ['female', 'f'].includes((outPlayer?.gender || '').toLowerCase());
-          const isBowlerWoman = ['female', 'f'].includes((activeBowler?.gender || '').toLowerCase());
           const wicketPenalty = calculateSpecialOverAdjustment({
             overType,
             runsScored: 0,
             menWickets: isOutWoman ? 0 : 1,
             womanWickets: isOutWoman ? 1 : 0,
-            isMaleToFemale: !isBowlerWoman && isOutWoman,
+            isMaleToFemale: !isFemaleBowler && isOutWoman,
           });
           if (wicketPenalty !== 0) {
             inn.totalRuns = inn.totalRuns + wicketPenalty;
