@@ -183,9 +183,19 @@ export function calculateStandings(matches: CricketMatch[]): TeamStanding[] {
         nrrData[inn2.bowlingTeamId].ballsAgainst += bFor2;
       }
 
-      if (m.winnerTeamId) {
-        const winner = standingsMap[m.winnerTeamId];
-        const loserId = m.winnerTeamId === m.teamA.id ? m.teamB.id : m.teamA.id;
+      let resolvedWinnerId = m.winnerTeamId;
+      if (!resolvedWinnerId && m.resultSummary) {
+        const rs = m.resultSummary.toLowerCase();
+        if (m.teamA?.name && rs.startsWith(`${m.teamA.name.toLowerCase()} won`)) {
+          resolvedWinnerId = m.teamA.id;
+        } else if (m.teamB?.name && rs.startsWith(`${m.teamB.name.toLowerCase()} won`)) {
+          resolvedWinnerId = m.teamB.id;
+        }
+      }
+
+      if (resolvedWinnerId) {
+        const winner = standingsMap[resolvedWinnerId];
+        const loserId = resolvedWinnerId === m.teamA.id ? m.teamB.id : m.teamA.id;
         const loser = standingsMap[loserId];
 
         if (winner) {

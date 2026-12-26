@@ -280,7 +280,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, onSelect }) => {
               ? { label: "Women's", cls: 'bg-pink-50 text-pink-700 border-pink-200' }
               : lg.includes('kac')
                 ? { label: 'Kaccha-Pakka', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
-                : { label: 'Main', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+                : { label: 'Flagship', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
             return (
               <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border shrink-0 ${badge.cls}`}>
                 {badge.label}

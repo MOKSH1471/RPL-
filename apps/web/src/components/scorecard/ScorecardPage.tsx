@@ -344,7 +344,15 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
       (m.venue && m.venue.toLowerCase().includes(q)) ||
       (m.stage && m.stage.toLowerCase().includes(q))
     );
-  }), ...tbdKnockoutMatches].sort((a, b) => Number(a.matchNumber || 0) - Number(b.matchNumber || 0));
+  }), ...tbdKnockoutMatches].sort((a, b) => {
+    if (filterStatus === 'completed') {
+      const ta = new Date((a as any).updatedAt || (a as any).updated_at || (a as any).scheduledAt || 0).getTime();
+      const tb = new Date((b as any).updatedAt || (b as any).updated_at || (b as any).scheduledAt || 0).getTime();
+      if (tb !== ta) return tb - ta;
+      return Number(b.matchNumber || 0) - Number(a.matchNumber || 0);
+    }
+    return Number(a.matchNumber || 0) - Number(b.matchNumber || 0);
+  });
 
   const liveMatches = matches.filter(
     (m) => m.status === 'live' || m.status === 'innings_break'
@@ -477,7 +485,7 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
             </span>
             {[
               ...(activeTab === 'table' ? [] : [{ id: 'all', label: 'All Leagues' }]),
-              { id: 'main', label: 'Main Cricket' },
+              { id: 'main', label: 'Flagship Cricket' },
               { id: 'womens', label: "Women's Cricket" },
               { id: 'kaccha-pakka', label: 'Kaccha-Pakka' },
             ].map((lg) => {

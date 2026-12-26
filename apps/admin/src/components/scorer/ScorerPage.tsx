@@ -291,7 +291,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
       if (target > 0 && inn.totalRuns >= target) {
         const chasingTeam = inn.battingTeamId === match.teamA.id ? match.teamA : match.teamB;
-        const wicketsRem = Math.max(0, 10 - inn.totalWickets);
+        const maxWickets = 8;
+        const wicketsRem = Math.max(0, maxWickets - inn.totalWickets);
         const winSummary = `${chasingTeam.name} won by ${wicketsRem} wicket${wicketsRem === 1 ? '' : 's'}!`;
 
         setMatch((prev) => ({
@@ -923,7 +924,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
         // A) Chasing team crosses target -> Batting team WINS!
         if (targetToWin > 0 && inn.totalRuns >= targetToWin) {
           inn.isCompleted = true;
-          const wicketsRemaining = Math.max(0, 10 - inn.totalWickets);
+          const maxWickets = 8;
+          const wicketsRemaining = Math.max(0, maxWickets - inn.totalWickets);
           const winSummary = `${battingTeam.name} won by ${wicketsRemaining} wicket${wicketsRemaining === 1 ? '' : 's'}!`;
           return {
             ...prev,
@@ -1253,7 +1255,8 @@ export const ScorerPage: React.FC<ScorerPageProps> = ({
 
     if (isSecondInnings && target > 0) {
       if (currentInnings.totalRuns >= target) {
-        const wicketsRem = Math.max(0, 10 - currentInnings.totalWickets);
+        const maxWickets = 8;
+        const wicketsRem = Math.max(0, maxWickets - currentInnings.totalWickets);
         summary = `${battingTeam.name} won by ${wicketsRem} wicket${wicketsRem === 1 ? '' : 's'}!`;
       } else if (currentInnings.totalRuns === target - 1) {
         summary = 'Match Tied!';

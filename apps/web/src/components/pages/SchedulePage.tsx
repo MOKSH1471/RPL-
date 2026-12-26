@@ -319,7 +319,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 </span>
                 {[
                   { id: 'all', label: 'All Leagues' },
-                  { id: 'main', label: 'Main Cricket' },
+                  { id: 'main', label: 'Flagship Cricket' },
                   { id: 'womens', label: "Women's Cricket" },
                   { id: 'kaccha_pakka', label: 'Kaccha-Pakka' },
                 ].map((lg) => {
@@ -504,7 +504,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                                   ? { label: "Women's", cls: 'bg-pink-50 text-pink-700 border-pink-200' }
                                   : lg.includes('kac')
                                     ? { label: 'Kaccha-Pakka', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
-                                    : { label: 'Main', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+                                    : { label: 'Flagship', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
                             return (
                               <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border ${badge.cls}`}>
                                 {badge.label}
