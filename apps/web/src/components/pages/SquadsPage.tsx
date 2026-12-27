@@ -372,7 +372,6 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
     };
 
     syncAll(true);
-    const timer = setInterval(() => syncAll(false), 5000);
     const onFocus = () => syncAll(false);
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
@@ -383,7 +382,6 @@ export const SquadsPage: React.FC<SquadsPageProps> = ({
     document.addEventListener('visibilitychange', onFocusOrVisible);
     return () => {
       active = false;
-      clearInterval(timer);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };

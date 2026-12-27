@@ -279,9 +279,7 @@ export interface PublicSquadTeam {
 }
 
 export async function fetchPublicSquads(): Promise<PublicSquadTeam[]> {
-  const res = await fetch(`${API_BASE_URL}/cricket/teams`, {
-    cache: 'no-store',
-  });
+  const res = await fetch(`${API_BASE_URL}/cricket/teams`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Failed to load squads');
   if (Array.isArray(data)) return data;

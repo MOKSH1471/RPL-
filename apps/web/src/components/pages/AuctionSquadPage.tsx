@@ -280,7 +280,6 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
 
   useEffect(() => {
     loadTeams();
-    const timer = setInterval(() => loadTeams(false), 5000);
     const handleDownloadLedPoster = async () => {
       if (!currentTeam) return;
       const W = 1800;
@@ -481,7 +480,7 @@ export const AuctionSquadPage: React.FC<AuctionSquadPageProps> = ({ onBackToHome
       link.click();
     };
 
-    return () => clearInterval(timer);
+    return () => {};
   }, []);
 
   const currentTeam = teams[selectedIdx] || null;
