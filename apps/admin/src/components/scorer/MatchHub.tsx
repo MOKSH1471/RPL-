@@ -32,6 +32,7 @@ interface MatchHubProps {
   onEditMatch?: (match: CricketMatch) => void;
 }
 
+// Season 9 TBD knockout placeholders (QF #45-#48 & SF #49-#50 updated Dec 27)
 const KNOCKOUT_PLACEHOLDERS = [
   { id: 'tbd-36', matchNumber: 36, sport: 'cricket', league: 'womens', stage: 'Semi Final', label: 'A1 vs B2', time: '26 Dec · 5:30 PM', overs: 6 },
   { id: 'tbd-37', matchNumber: 37, sport: 'cricket', league: 'womens', stage: 'Semi Final', label: 'B1 vs A2', time: '26 Dec · 6:00 PM', overs: 6 },

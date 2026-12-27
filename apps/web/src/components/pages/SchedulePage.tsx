@@ -411,7 +411,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 }
                 return true;
               });
-              // Inject TBD knockout fixtures & 90s Nostalgia Games as normal schedule cards
+              // Inject TBD knockout fixtures & 90s Nostalgia Games as normal schedule cards (QF/SF times updated)
               const tbdExtras: any[] = [
                 { id: 'tbd-smilestone', matchNumber: 18.5, sportId: 'cricket', league: 'all', stage: 'Smile Stone Activity', teamA: { name: 'Field Visit' }, teamB: { name: '' }, scheduledAt: '2026-12-26T08:30:00', timeLabel: '26 Dec 2026, 8:30 am – 11:00 am', status: 'upcoming', isTbd: true, isEvent: true, eventTitle: 'Smile Stone Activity (Field Visit)', eventSubtitle: 'Special field visit activity on 26th December morning.' },
                 { id: 'tbd-36', matchNumber: 36, sportId: 'cricket', league: 'womens', stage: 'Semi Final', teamA: { name: 'A1' }, teamB: { name: 'B2' }, scheduledAt: '2026-12-26T17:30:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
