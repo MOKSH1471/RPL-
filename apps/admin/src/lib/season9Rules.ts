@@ -50,7 +50,11 @@ export function shouldRetireAt36(params: {
   oversPerSide?: number;
 }): boolean {
   const s = (params.stage || 'league').toLowerCase();
-  const isKnockout = s.includes('quarter') || s.includes('semi') || s.includes('final');
+  const isKnockout =
+    s.includes('knockout') ||
+    s.includes('quarter') ||
+    s.includes('semi') ||
+    s.includes('final');
   if (isKnockout || params.isWoman || (params.oversPerSide && params.oversPerSide >= 8)) return false;
   return params.runs >= 36;
 }
