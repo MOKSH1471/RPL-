@@ -627,23 +627,6 @@ export const FeedbackPage: React.FC<FeedbackPageProps> = ({
         if (res && res.found && res.registration) {
           const reg = res.registration;
           const participantName = reg.fullName || res.data?.fullName || '';
-          const isApproved = String(reg.paymentStatus || '').toLowerCase() === 'approved';
-
-          if (!isApproved) {
-            setIsVerified(false);
-            setName('');
-            setUserSports([]);
-            setUserSportsLabels([]);
-            setIsExistingSubmission(false);
-            setExistingSubmissionDate(null);
-            clearFormValues();
-            setPaymentPendingInfo({
-              name: participantName,
-              status: reg.paymentStatus || 'pending',
-            });
-            setLookupError(null);
-            return;
-          }
 
           setPaymentPendingInfo(null);
           setName(participantName);

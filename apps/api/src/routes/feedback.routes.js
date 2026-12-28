@@ -159,15 +159,6 @@ router.get('/feedback/check', async (req, res, next) => {
     }
 
     const reg = regRows[0];
-    const isPaymentApproved = String(reg.payment_status || '').toLowerCase() === 'approved';
-    if (!isPaymentApproved) {
-      return res.status(403).json({
-        success: false,
-        code: 'PAYMENT_NOT_APPROVED',
-        payment_status: reg.payment_status || 'pending',
-        error: `Payment verification is currently ${reg.payment_status || 'pending'}. Only participants with approved payment can submit feedback.`,
-      });
-    }
 
     const [rows] = await db.query(
       `SELECT id, form_type, mobile, full_name, ratings, overall_rating, feedback_text, wow_moment, metadata, created_at 
@@ -278,15 +269,6 @@ router.post('/feedback', feedbackRateLimiter, async (req, res, next) => {
     }
 
     const reg = regRows[0];
-    const isPaymentApproved = String(reg.payment_status || '').toLowerCase() === 'approved';
-    if (!isPaymentApproved) {
-      return res.status(403).json({
-        success: false,
-        code: 'PAYMENT_NOT_APPROVED',
-        payment_status: reg.payment_status || 'pending',
-        error: `Payment verification is currently ${reg.payment_status || 'pending'}. Only participants with approved payment can submit feedback.`,
-      });
-    }
 
     // 2. Check for existing submission for this form type & mobile
     const [existingRows] = await db.query(
