@@ -411,12 +411,10 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 }
                 return true;
               });
-              // Inject TBD knockout fixtures & 90s Nostalgia Games as normal schedule cards (QF/SF times updated)
+              // Inject TBD knockout fixtures as normal schedule cards (QF/SF times updated)
               const tbdExtras: any[] = [
-                { id: 'tbd-smilestone', matchNumber: 18.5, sportId: 'cricket', league: 'all', stage: 'Smile Stone Activity', teamA: { name: 'Field Visit' }, teamB: { name: '' }, scheduledAt: '2026-12-26T08:30:00', timeLabel: '26 Dec 2026, 8:30 am – 11:00 am', status: 'upcoming', isTbd: true, isEvent: true, eventTitle: 'Smile Stone Activity (Field Visit)', eventSubtitle: 'Special field visit activity on 26th December morning.' },
                 { id: 'tbd-36', matchNumber: 36, sportId: 'cricket', league: 'womens', stage: 'Semi Final', teamA: { name: 'A1' }, teamB: { name: 'B2' }, scheduledAt: '2026-12-26T17:30:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
                 { id: 'tbd-37', matchNumber: 37, sportId: 'cricket', league: 'womens', stage: 'Semi Final', teamA: { name: 'B1' }, teamB: { name: 'A2' }, scheduledAt: '2026-12-26T18:00:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
-                { id: 'tbd-nostalgia', matchNumber: 37.5, sportId: 'cricket', league: 'all', stage: '90s Nostalgia Games', teamA: { name: 'Female & Male Events' }, teamB: { name: 'Duck, Lemon & Spoon, Skipping, Pick & Drop, Three Legged' }, scheduledAt: '2026-12-26T18:30:00', timeLabel: '26 Dec 2026, 6:30 pm – 10:30 pm', status: 'upcoming', isTbd: true, isNostalgia: true },
                 { id: 'tbd-45', matchNumber: 45, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 1 · A1' }, teamB: { name: 'B2' }, scheduledAt: '2026-12-27T13:00:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
                 { id: 'tbd-46', matchNumber: 46, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 2 · B1' }, teamB: { name: 'A2' }, scheduledAt: '2026-12-27T13:35:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
                 { id: 'tbd-47', matchNumber: 47, sportId: 'cricket', league: 'main', stage: 'Quarter Final', teamA: { name: 'QF 3 · C1' }, teamB: { name: 'L2' }, scheduledAt: '2026-12-27T14:10:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
@@ -425,7 +423,6 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 { id: 'tbd-50', matchNumber: 50, sportId: 'cricket', league: 'main', stage: 'Semi Final', teamA: { name: 'Winner QF2' }, teamB: { name: 'Winner QF4' }, scheduledAt: '2026-12-27T17:05:00', oversPerSide: 6, status: 'upcoming', isTbd: true },
                 { id: 'tbd-52', matchNumber: 52, sportId: 'cricket', league: 'womens', stage: 'Final', teamA: { name: 'Winner SF1' }, teamB: { name: 'Winner SF2' }, scheduledAt: '2026-12-27T18:30:00', oversPerSide: 8, status: 'upcoming', isTbd: true },
                 { id: 'tbd-53', matchNumber: 53, sportId: 'football', league: 'football', stage: 'Final', teamA: { name: 'A1' }, teamB: { name: 'A2' }, scheduledAt: '2026-12-27T18:30:00', status: 'upcoming', isTbd: true },
-                { id: 'tbd-54', matchNumber: 54, sportId: 'cricket', league: 'main', stage: 'Final', teamA: { name: 'Winner SF1' }, teamB: { name: 'Winner SF2' }, scheduledAt: '2026-12-27T20:00:00', oversPerSide: 8, status: 'upcoming', isTbd: true },
               ];
               const existingNums = new Set(filtered.map((m) => Number(m.matchNumber)));
               const visibleExtras = tbdExtras.filter((e) => {
@@ -495,7 +492,28 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                           <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                            {m.isNostalgia || m.isEvent ? m.stage : `Match #${m.matchNumber || '-'} • ${m.stage || 'League Match'}`}
+                            {(() => {
+                              if (m.isNostalgia || m.isEvent) return m.stage;
+                              const rawStage = String(m.stage || 'League Match');
+                              const num = Number(m.matchNumber || 0);
+                              const knockMap: Record<number, string> = {
+                                36: 'Semi-Final 1',
+                                37: 'Semi-Final 2',
+                                52: 'Final',
+                                45: 'Quarter-Final 1',
+                                46: 'Quarter-Final 2',
+                                47: 'Quarter-Final 3',
+                                48: 'Quarter-Final 4',
+                                49: 'Semi-Final 1',
+                                50: 'Semi-Final 2',
+                                53: 'Final',
+                              };
+                              const displayStage =
+                                rawStage.toLowerCase().includes('knockout') && knockMap[num]
+                                  ? knockMap[num]
+                                  : rawStage;
+                              return `Match #${m.matchNumber || '-'} • ${displayStage}`;
+                            })()}
                           </span>
                           {!m.isNostalgia && !m.isEvent && (() => {
                             const sp = String(m.teamA?.sportId || m.sportId || 'cricket').toLowerCase();

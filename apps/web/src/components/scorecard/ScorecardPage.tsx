@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ArrowLeft,
   Clock,
+  Trophy,
   X,
 } from 'lucide-react';
 
@@ -310,7 +311,6 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
     { id: 'tbd-50', matchNumber: 50, stage: 'Semi Final', oversPerSide: 6, status: 'upcoming', scheduledAt: '2026-12-27T16:15:00', league: 'main', teamA: { id: 'tbd-50a', name: 'Winner QF2', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-50b', name: 'Winner QF4', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
     { id: 'tbd-52', matchNumber: 52, stage: 'Final', oversPerSide: 8, status: 'upcoming', scheduledAt: '2026-12-27T17:45:00', league: 'womens', teamA: { id: 'tbd-52a', name: 'Winner SF1', sportId: 'cricket', league: 'womens', colorCode: '#db2777' }, teamB: { id: 'tbd-52b', name: 'Winner SF2', sportId: 'cricket', league: 'womens', colorCode: '#db2777' } },
     { id: 'tbd-53', matchNumber: 53, stage: 'Final', oversPerSide: 0, status: 'upcoming', scheduledAt: '2026-12-27T18:30:00', league: 'football', teamA: { id: 'tbd-53a', name: 'A1', sportId: 'football', league: 'football', colorCode: '#059669' }, teamB: { id: 'tbd-53b', name: 'A2', sportId: 'football', league: 'football', colorCode: '#059669' } },
-    { id: 'tbd-54', matchNumber: 54, stage: 'Final', oversPerSide: 8, status: 'upcoming', scheduledAt: '2026-12-27T19:00:00', league: 'main', teamA: { id: 'tbd-54a', name: 'Winner SF1', sportId: 'cricket', league: 'main', colorCode: '#d97706' }, teamB: { id: 'tbd-54b', name: 'Winner SF2', sportId: 'cricket', league: 'main', colorCode: '#d97706' } },
   ].filter((k) => {
     if (existingMatchNums.has(k.matchNumber)) return false;
     if (selectedTeamId !== 'all') return false;
@@ -358,7 +358,21 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
   const liveMatches = matches.filter(
     (m) => m.status === 'live' || m.status === 'innings_break'
   );
-  const standings = calculateStandings(effectiveSportMatches);
+  const isKnockoutMatch = (m: any) => {
+    const s = String(m?.stage || '').toLowerCase();
+    return (
+      s.includes('knockout') ||
+      s.includes('quarter') ||
+      s.includes('semi') ||
+      s.includes('final')
+    );
+  };
+  const leagueMatchesForTable = effectiveSportMatches.filter((m) => !isKnockoutMatch(m));
+  const knockoutMatchesForTable = effectiveSportMatches
+    .filter((m) => isKnockoutMatch(m))
+    .sort((a, b) => Number(a.matchNumber || 0) - Number(b.matchNumber || 0));
+  const leagueSportMatches = sportMatches.filter((m) => !isKnockoutMatch(m));
+  const standings = calculateStandings(leagueMatchesForTable);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-amber-400 selection:text-slate-950 font-sans flex flex-col">
@@ -985,11 +999,109 @@ export const ScorecardPage: React.FC<ScorecardPageProps> = ({ onBackToHome }) =>
           <div className="space-y-4">
             <StandingsTable
               standings={standings}
-              matches={sportMatches}
+              matches={leagueSportMatches}
               onSelectMatch={(m) => {
                 setSelectedMatch(m);
               }}
             />
+
+            {knockoutMatchesForTable.length > 0 && (
+              <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/90 p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4 text-slate-900 overflow-hidden">
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center space-x-1.5 sm:space-x-2">
+                      <Trophy className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>Knockout Stage</span>
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                      Knockout matches do not affect the league points table
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold text-[10px] sm:text-xs border-b border-slate-200">
+                      <tr>
+                        <th className="py-2.5 px-2.5">#</th>
+                        <th className="py-2.5 px-2">Stage</th>
+                        <th className="py-2.5 px-2">Matchup</th>
+                        <th className="py-2.5 px-2 text-right">Status / Result</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {knockoutMatchesForTable.map((m, idx) => {
+                        const isCompleted = m.status === 'completed';
+                        const isLive = m.status === 'live' || m.status === 'innings_break';
+                        const rawStage = String(m.stage || '');
+                        const lowerStage = rawStage.toLowerCase();
+                        const hasSpecificStage =
+                          lowerStage.includes('quarter') ||
+                          lowerStage.includes('semi') ||
+                          lowerStage.includes('final');
+                        const displayStage = hasSpecificStage
+                          ? rawStage
+                          : knockoutMatchesForTable.length === 3
+                            ? idx < 2
+                              ? `Semi-Final ${idx + 1}`
+                              : 'Final'
+                            : idx < 4
+                              ? `Quarter-Final ${idx + 1}`
+                              : idx < 6
+                                ? `Semi-Final ${idx - 3}`
+                                : 'Final';
+                        return (
+                          <tr
+                            key={m.id}
+                            onClick={() => setSelectedMatch(m)}
+                            className="hover:bg-amber-50/25 transition-colors cursor-pointer"
+                          >
+                            <td className="py-2.5 px-2.5 font-mono font-bold text-slate-400 text-xs whitespace-nowrap">
+                              M{m.matchNumber}
+                            </td>
+                            <td className="py-2.5 px-2 text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">
+                              {displayStage}
+                            </td>
+                            <td className="py-2.5 px-2 font-bold text-slate-900">
+                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: m.teamA?.colorCode || '#F59E0B' }}
+                                  />
+                                  <span>{m.teamA?.name || 'TBD'}</span>
+                                </span>
+                                <span className="text-slate-400 font-normal text-[11px]">vs</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: m.teamB?.colorCode || '#0891B2' }}
+                                  />
+                                  <span>{m.teamB?.name || 'TBD'}</span>
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                              {isCompleted ? (
+                                <span className="text-emerald-700 font-bold text-[11px] sm:text-xs">
+                                  {m.resultSummary || 'Completed'}
+                                </span>
+                              ) : isLive ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                  LIVE
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 text-[11px] sm:text-xs">Upcoming</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

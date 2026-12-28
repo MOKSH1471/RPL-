@@ -156,7 +156,20 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ standings, match
                                       <tbody className="divide-y divide-slate-100">
                                         {teamMatches.map((m) => {
                                           const opp = m.teamA.id === team.teamId ? m.teamB : m.teamA;
-                                          const won = m.winnerTeamId === team.teamId;
+                                          let resolvedWinnerId = m.winnerTeamId;
+                                          if (!resolvedWinnerId && m.resultSummary) {
+                                            const rs = m.resultSummary.toLowerCase();
+                                            if (m.teamA?.name && rs.startsWith(`${m.teamA.name.toLowerCase()} won`)) {
+                                              resolvedWinnerId = m.teamA.id;
+                                            } else if (m.teamB?.name && rs.startsWith(`${m.teamB.name.toLowerCase()} won`)) {
+                                              resolvedWinnerId = m.teamB.id;
+                                            }
+                                          }
+                                          const won = resolvedWinnerId === team.teamId;
+                                          const marginMatch = String(m.resultSummary || '').match(/won\s+(by\s+.+?)!?$/i);
+                                          const displayResult = marginMatch
+                                            ? `${won ? 'Won' : 'Lost'} ${marginMatch[1]}`
+                                            : m.resultSummary || (won ? 'Won' : 'Lost');
                                           const dateStr = m.scheduledAt
                                             ? new Date(m.scheduledAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
                                             : '—';
@@ -183,7 +196,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({ standings, match
                                               <td className="py-2 px-2 text-slate-500">Match #{m.matchNumber}</td>
                                               <td className="py-2 px-2 text-slate-500 whitespace-nowrap">{dateStr}</td>
                                               <td className={`py-2 px-2 font-bold ${won ? 'text-emerald-700' : 'text-rose-600'}`}>
-                                                {m.resultSummary || (won ? 'Won' : 'Lost')}
+                                                {displayResult}
                                               </td>
                                               <td className="py-2 px-2 text-right font-mono font-semibold text-slate-700">{nrrStr}</td>
                                               <td className="py-2 px-2 text-right text-slate-400">
